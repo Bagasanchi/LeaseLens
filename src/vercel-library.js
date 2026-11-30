@@ -125,6 +125,12 @@
       status.textContent = '';
       if (!session) { signInForm(); return; }
       line(content, 'p', session.user.email);
+      if (location.pathname === '/checker/index.html') {
+        const account = document.createElement('a');
+        account.href = '/me';
+        account.textContent = text('Manage account', 'Бүртгэлээ удирдах');
+        content.append(account);
+      }
       if (saving) {
         line(content, 'p', text('Saving uploads your promise, lease wording and revision to your account.', 'Хадгалах үед амлалт, гэрээний эх болон засварласан хувилбар таны бүртгэлд хадгалагдана.'));
         button(content, text('Save to my account', 'Бүртгэлдээ хадгалах'), async () => {

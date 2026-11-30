@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { intakeEnabled } from "./lib/intake";
 
 export function proxy(req: NextRequest) {
+  if (req.method === "DELETE" && req.nextUrl.pathname === "/api/account") {
+    return NextResponse.next();
+  }
   if (req.method === "POST" && req.nextUrl.pathname === "/api/checks" && intakeEnabled()) {
     return NextResponse.next();
   }

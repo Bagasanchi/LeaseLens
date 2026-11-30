@@ -53,12 +53,17 @@ export default function HomePage() {
             <div className="w-8 h-10 bg-cobalt-500 clip-polygon" />
             <span className="text-2xl font-bold tracking-tight text-gray-900">Гэрээ шалгагч</span>
           </div>
-          <Link
-            href="/checklist/rental"
-            className="hidden md:block text-sm text-gray-600 hover:text-cobalt-500"
-          >
-            Үнэгүй шалгах жагсаалт
-          </Link>
+          <div className="flex items-center gap-4">
+            <Link
+              href="/checklist/rental"
+              className="hidden md:block text-sm text-gray-600 hover:text-cobalt-500"
+            >
+              Үнэгүй шалгах жагсаалт
+            </Link>
+            <Link href="/login" className="text-sm font-semibold text-cobalt-600 hover:underline">
+              Нэвтрэх
+            </Link>
+          </div>
         </nav>
       </header>
 
@@ -76,10 +81,10 @@ export default function HomePage() {
               Байрны эзэнтэй тохирсон нөхцөл гэрээнд хэрхэн туссан байгааг шалгаж, барьцаагаа төлөхөөс өмнө эрсдлийг олоорой.
             </p>
             <Link
-              href="/check/new"
+              href="/check/sample"
               className="inline-flex items-center gap-2 bg-cobalt-500 text-white py-4 px-8 rounded-lg font-semibold text-base touch-target hover:bg-blue-600 transition-colors"
             >
-              Гэрээ шалгах →
+              Жишээ гэрээгээр турших →
             </Link>
           </div>
 

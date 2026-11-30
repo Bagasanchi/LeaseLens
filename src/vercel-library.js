@@ -61,7 +61,7 @@
     form.onsubmit = async e => {
       e.preventDefault(); send.disabled = true;
       try {
-        result(await cloud.auth.signInWithOtp({email: email.value.trim(), options: {emailRedirectTo: location.origin + '/'}}));
+        result(await cloud.auth.signInWithOtp({email: email.value.trim(), options: {emailRedirectTo: location.origin + location.pathname}}));
         status.textContent = text('Check your email. Open the link on this device, then return to your comparison.', 'Имэйлээ шалгана уу. Холбоосыг энэ төхөөрөмж дээр нээгээд харьцуулалт руугаа буцна уу.');
       } catch {
         status.textContent = text('Could not send the link. Check your address and try again later.', 'Холбоос илгээж чадсангүй. Хаягаа шалгаад дахин оролдоно уу.');
@@ -152,5 +152,8 @@
       if (dialog.open) setTimeout(() => { if (dialog.open) void render(); }, 0);
     }
   });
+  if (location.hash === '#library') {
+    el('enter').addEventListener('click', () => open(false), {once: true});
+  }
   labels();
 })();

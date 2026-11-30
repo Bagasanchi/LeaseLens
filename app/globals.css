@@ -34,3 +34,7 @@ button, textarea, input {
   }
 }
 html[data-theme=dark]{color-scheme:dark}html[data-theme=dark] :is(body,main,.bg-gray-50){background:#141c22;color:#edf2f7}html[data-theme=dark] :is(.bg-white,input,textarea,select){background-color:#202c35;color:#edf2f7}html[data-theme=dark] :is(.text-gray-900,.text-gray-800,.text-gray-700,.text-gray-600,.text-gray-500){color:#d4dee8}html[data-theme=dark] :is(.border-gray-200,.border-gray-300){border-color:#51616d}html[data-theme=dark] :is(.text-cobalt-500,.text-cobalt-600){color:#94baff}html[data-theme=dark] .bg-cobalt-50{background:#203854}
+/* Original Lease Lens folded L. */
+.clip-polygon{clip-path:polygon(0 19%,45% 0,45% 75%,100% 53%,100% 78%,0 100%);background-color:#334e39}
+html[data-theme=dark] .clip-polygon{background-color:#a9ceae}
+nav a img[src="/icon.svg"]{background:#f2f6f0;border-radius:4px;padding:3px;color-scheme:light}

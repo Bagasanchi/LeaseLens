@@ -53,12 +53,17 @@ export default function HomePage() {
             <div className="w-8 h-10 bg-cobalt-500 clip-polygon" />
             <span className="text-2xl font-bold tracking-tight text-gray-900">Гэрээ шалгагч</span>
           </div>
-          <Link
-            href="/checklist/rental"
-            className="hidden md:block text-sm text-gray-600 hover:text-cobalt-500"
-          >
-            Үнэгүй шалгах жагсаалт
-          </Link>
+          <div className="flex items-center gap-4">
+            <Link
+              href="/checklist/rental"
+              className="hidden md:block text-sm text-gray-600 hover:text-cobalt-500"
+            >
+              Үнэгүй шалгах жагсаалт
+            </Link>
+            <Link href="/login" className="text-sm font-semibold text-cobalt-600 hover:underline">
+              Нэвтрэх
+            </Link>
+          </div>
         </nav>
       </header>
 

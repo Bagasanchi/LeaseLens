@@ -1,5 +1,9 @@
 import { NextResponse } from "next/server";
-import { store, nextId, addAudit, ContractType, PackageType } from "@/lib/store";
+import { store } from "@/lib/store";
+
+import { createClient } from "@supabase/supabase-js";
+import { intakeEnabled, intakeLimitMiB } from "@/lib/intake";
+import { parseSubmission, UploadError } from "@/lib/contract-upload";
 
 export async function GET() {
   const checks = store.checks
@@ -23,28 +27,25 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  if (!intakeEnabled()) return NextResponse.json({ error: "Демо горимд жишээ гэрээ ашиглана уу." }, { status: 403 });
+  const authorization = req.headers.get("authorization") || "";
+  const token = /^Bearer ([^\s]+)$/.exec(authorization)?.[1];
+  const unauthorized = () => NextResponse.json({ error: "Имэйлээр дахин нэвтэрнэ үү." }, { status: 401 });
+  if (!token) return unauthorized();
   try {
-    const body = await req.json();
-    const type: ContractType = body.type === "labor" ? "labor" : "rental";
-    const pkg: PackageType = body.package === "urgent" ? "urgent" : "standard";
-
-    const check = {
-      id: nextId("chk"),
-      userId: "usr_demo",
-      type,
-      package: pkg,
-      status: "awaiting_payment" as const,
-      createdAt: new Date().toISOString(),
-      overallRisk: "low" as const,
-      pages: body.pages ?? 0,
-      amount: pkg === "urgent" ? store.pricing.urgent : store.pricing.standard,
-    };
-
-    store.checks.push(check);
-    addAudit("usr_demo", "citizen", "check_created", "check", check.id);
-
-    return NextResponse.json(check, { status: 201 });
-  } catch {
-    return NextResponse.json({ error: "Шалгалт үүсгэхэд алдаа гарлаа" }, { status: 500 });
+    const db = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_PUBLISHABLE_KEY!, {
+      global: { headers: { Authorization: authorization } },
+      auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+    });
+    const { data, error: authError } = await db.auth.getUser(token);
+    if (authError || !data.user) return unauthorized();
+    const submission = await parseSubmission(req, intakeLimitMiB());
+    const { error } = await db.from("contract_submissions").insert(submission);
+    // The composite primary key makes a retry for this account idempotent.
+    if (error && error.code !== "23505") throw error;
+    return NextResponse.json({ id: submission.id }, { status: error ? 200 : 201 });
+  } catch (error) {
+    if (error instanceof UploadError) return NextResponse.json({ error: error.message }, { status: error.status });
+    return NextResponse.json({ error: "Хадгалж чадсангүй. Дахин оролдоно уу." }, { status: 503 });
   }
 }

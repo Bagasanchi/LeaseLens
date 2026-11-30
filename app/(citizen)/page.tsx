@@ -81,10 +81,10 @@ export default function HomePage() {
               Байрны эзэнтэй тохирсон нөхцөл гэрээнд хэрхэн туссан байгааг шалгаж, барьцаагаа төлөхөөс өмнө эрсдлийг олоорой.
             </p>
             <Link
-              href="/check/new"
+              href="/check/sample"
               className="inline-flex items-center gap-2 bg-cobalt-500 text-white py-4 px-8 rounded-lg font-semibold text-base touch-target hover:bg-blue-600 transition-colors"
             >
-              Гэрээ шалгах →
+              Жишээ гэрээгээр турших →
             </Link>
           </div>
 

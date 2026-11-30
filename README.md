@@ -11,3 +11,9 @@ Build with `node build.mjs`. The worker entry point is `dist/server/index.js`. D
 The Next.js build embeds the Supabase client in `/checker/index.html`. Set `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY` in the build environment and enable email sign-in in Supabase Auth. In **Authentication → URL Configuration → Redirect URLs**, add the exact checker URL for each deployment where email login is enabled. For the published site, use `https://geree-shalgagch.vercel.app/checker/index.html`.
 
 The home page links to `/login`. Signing in by email opens the user's saved library. The course demo's phone login is disabled.
+
+### Contract intake
+
+The public course demo uses a seeded contract and report at `/check/sample`. Private submissions use a separate Supabase table. They are stored for the signed-in account and do not enter the demo payment or lawyer queues.
+
+To enable intake on a deployment, apply `supabase/migrations/202611300001_contract_submissions.sql` to its Supabase project, configure email login as above, and set `LEASELENS_INTAKE_ENABLED=true`. The form at `/check/new` accepts up to 20 ordered PDF, PNG or JPEG files, with a combined limit of 4 MiB on Vercel or 20 MiB on other hosts. Attachments, the optional question and the consent version are saved in a single database insert. Users can view their submission history and delete their submissions on the same page.

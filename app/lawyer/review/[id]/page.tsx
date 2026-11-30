@@ -182,7 +182,7 @@ export default function LawyerReviewPage() {
       <header className="max-w-7xl mx-auto mb-4 flex items-center justify-between">
         <Link href="/lawyer" className="flex items-center gap-3">
           <div className="w-8 h-10 bg-cobalt-500 clip-polygon" />
-          <span className="text-2xl font-bold tracking-tight text-gray-900">Гэрээ шалгагч</span>
+          <span className="text-2xl font-bold tracking-tight text-gray-900">Lease Lens</span>
         </Link>
         <div className="flex items-center gap-4">
           <span className={`px-3 py-1 rounded-full text-sm font-medium ${timeRemain.expired ? "bg-red-100 text-red-800" : "bg-cobalt-100 text-cobalt-800"}`}>

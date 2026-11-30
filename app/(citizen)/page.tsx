@@ -34,7 +34,7 @@ export default function HomePage() {
         <div className="bg-white rounded-xl border border-gray-200 p-8 max-w-md w-full text-center">
           <h2 className="text-2xl font-bold text-gray-900 mb-4">{t("18 ба түүнээс дээш насныханд","For adults aged 18 and over")}</h2>
           <p className="text-gray-600 mb-6">
-            {t("«Гэрээ шалгагч» нь 18 нас хүрсэн түрээслэгчдэд зориулагдсан. Хуудсыг дахин ачаалахад насаа дахин баталгаажуулна.","LeaseLens is for tenants aged 18 and over.")}
+            {t("«Lease Lens» нь 18 нас хүрсэн түрээслэгчдэд зориулагдсан. Хуудсыг дахин ачаалахад насаа дахин баталгаажуулна.","Lease Lens is for tenants aged 18 and over.")}
           </p>
           <button
             onClick={handleEnter}
@@ -53,7 +53,7 @@ export default function HomePage() {
         <nav className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between">
           <div className="flex items-center gap-3">
             <div className="w-8 h-10 bg-cobalt-500 clip-polygon" />
-            <span className="text-2xl font-bold tracking-tight text-gray-900">{t("Гэрээ шалгагч","LeaseLens")}</span>
+            <span className="text-2xl font-bold tracking-tight text-gray-900">Lease Lens</span>
           </div>
           <div className="flex items-center gap-4">
             <Link
@@ -148,7 +148,7 @@ export default function HomePage() {
 
       <footer className="bg-white border-t border-gray-200 mt-16">
         <div className="max-w-7xl mx-auto px-6 py-8 text-center text-sm text-gray-500">
-          {t("Гэрээ шалгагч v2 · AI тойм + Хуульчийн баталгаа · Ажлын 4 цагт","LeaseLens · Contract review")}
+          {t("Lease Lens · AI тойм + Хуульчийн баталгаа · Ажлын 4 цагт","Lease Lens · Contract review")}
         </div>
       </footer>
     </main>

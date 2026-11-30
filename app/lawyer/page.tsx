@@ -84,7 +84,7 @@ export default function LawyerQueuePage() {
       <header className="max-w-7xl mx-auto mb-6 flex items-center justify-between">
         <Link href="/" className="flex items-center gap-3">
           <div className="w-8 h-10 bg-cobalt-500 clip-polygon" />
-          <span className="text-2xl font-bold tracking-tight text-gray-900">Гэрээ шалгагч</span>
+          <span className="text-2xl font-bold tracking-tight text-gray-900">Lease Lens</span>
         </Link>
         <div className="flex items-center gap-4">
           <div className={`px-3 py-1 rounded-full text-sm font-medium ${isBusinessHours() ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-600"}`}>

@@ -3,7 +3,7 @@ import "./globals.css";
 import { Preferences } from "@/components/Preferences";
 
 export const metadata: Metadata = {
-  title: "Гэрээ шалгагч",
+  title: "Lease Lens",
   description: "Түрээсийн болон хөдөлмөрийн гэрээг AI-аар шинжилж, хуульч баталгаажуулна",
 };
 

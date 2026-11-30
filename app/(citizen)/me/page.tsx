@@ -9,7 +9,7 @@ export default function AccountPage() {
   const key = process.env.SUPABASE_PUBLISHABLE_KEY;
   return (
     <main className="mx-auto max-w-xl space-y-6 px-4 py-10">
-      <Link href="/" className="text-cobalt-600 underline">← LeaseLens</Link>
+      <Link href="/" className="text-cobalt-600 underline">← Lease Lens</Link>
       
       {url && key ? <AccountPanel url={url} publishableKey={key} intake={intakeEnabled()} />
         : <p>Энэ орчинд имэйлээр нэвтрэх тохиргоо хийгдээгүй байна.</p>}

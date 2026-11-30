@@ -86,7 +86,7 @@ export async function GET(
 <html lang="mn">
 <head>
   <meta charset="utf-8" />
-  <title>LeaseLens тайлан - ${check.id}</title>
+  <title>Lease Lens тайлан - ${check.id}</title>
   <style>
     body { font-family: Arial, sans-serif; margin: 40px; color: #111827; line-height: 1.5; }
     h1 { color: #1d4ed8; margin-bottom: 4px; }
@@ -102,7 +102,7 @@ export async function GET(
   <div class="no-print" style="margin-bottom:20px">
     <button onclick="window.print()" style="padding:10px 20px;background:#2563eb;color:#fff;border:none;border-radius:8px;font-weight:600;cursor:pointer">PDF болгон хадгалах / Хэвлэх</button>
   </div>
-  <h1>LeaseLens - Хуулийн эрсдэлийн тайлан</h1>
+  <h1>Lease Lens - Хуулийн эрсдэлийн тайлан</h1>
   <div class="meta">Шалгалт: ${check.id} · ${check.type === "rental" ? "Түрээс" : "Хөдөлмөр"} · ${new Date(check.createdAt).toLocaleString("mn-MN")}</div>
 
   <div class="card">
@@ -129,7 +129,7 @@ export async function GET(
 
   <div class="footer">
     <p><strong>Анхааруулга:</strong> Энэхүү тайлан нь мэдээллийн зориулалттай бөгөөд хууль зүйн албан зөвлөгөө биш. Эцсийн шийдвэр гаргахын өмнө мэргэжлийн хуульчтай зөвлөлдөнө үү.</p>
-    <p>LeaseLens · Нууцлал хамгаалагдсан · ${new Date().toLocaleString("mn-MN")}</p>
+    <p>Lease Lens · Нууцлал хамгаалагдсан · ${new Date().toLocaleString("mn-MN")}</p>
   </div>
 </body>
 </html>`;

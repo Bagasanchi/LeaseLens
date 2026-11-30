@@ -153,7 +153,7 @@ export default function CheckNewPage() {
       <header className="max-w-2xl mx-auto mb-6 flex items-center justify-between">
         <a href="/" className="flex items-center gap-3">
           <div className="w-8 h-10 bg-cobalt-500 clip-polygon" />
-          <span className="text-2xl font-bold tracking-tight text-gray-900">{t("Гэрээ шалгагч","LeaseLens")}</span>
+          <span className="text-2xl font-bold tracking-tight text-gray-900">Lease Lens</span>
         </a>
       </header>
 

@@ -1,6 +1,7 @@
 "use client";
 import {useText} from "@/components/Preferences";
 
+import SavedReviews from "./SavedReviews";
 import { useEffect, useState } from "react";
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
 
@@ -117,6 +118,7 @@ function Profile({ client, session, intake, onExit }: {
         <button disabled={busy} className="text-cobalt-600 underline">{t("Нэр хадгалах","Save name")}</button>
       </form>
     </div>
+    <SavedReviews client={client} userId={user.id} />
     <Library client={client} userId={user.id} />
     <nav className="flex flex-wrap gap-4" aria-label={t("Бүртгэл","Account")}>
       

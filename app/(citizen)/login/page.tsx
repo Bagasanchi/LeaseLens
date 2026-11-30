@@ -13,7 +13,7 @@ export default function LoginPage() {
             href="/checker/index.html#library"
             className="mt-6 block rounded-lg bg-cobalt-500 px-4 py-3 text-center font-semibold text-white"
           >
-            Миний санд имэйлээр нэвтрэх
+            Имэйлээр бүртгүүлэх / нэвтрэх
           </a>
         ) : (
           <p className="mt-4 text-gray-700">Энэ орчинд имэйлээр нэвтрэх тохиргоо хийгдээгүй байна.</p>

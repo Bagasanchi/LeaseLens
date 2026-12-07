@@ -13,6 +13,12 @@ export default function AccountPanel({ url, publishableKey, intake }: Props) {
   const [session, setSession] = useState<Session | null>();
   const [notice, setNotice] = useState("");
   const [address,setAddress]=useState("");
+  const [sending,setSending]=useState(false);
+  useEffect(() => {
+    // Supabase leaves an expired/invalid link's reason in the URL hash without reporting it.
+    const reason = new URLSearchParams(location.hash.slice(1)).get("error_description");
+    if (reason) { setNotice(reason); history.replaceState(history.state, "", location.pathname + location.search); }
+  }, []);
   useEffect(() => {
     const { data } = client.auth.onAuthStateChange((event, current) => {
       setSession(current);
@@ -23,8 +29,8 @@ export default function AccountPanel({ url, publishableKey, intake }: Props) {
 
   if (session === undefined) return <p role="status">{t("Бүртгэл ачаалж байна…","Loading account…")}</p>;
   if (!session) return <section className="space-y-4">
-    <p role="status">{notice || t("Миний сан болон бүртгэлээ удирдахын тулд имэйлээр нэвтэрнэ үү.","Sign in by email to manage your library and account.")}</p>
-    <form onSubmit={async e=>{e.preventDefault(); const {error}=await client.auth.signInWithOtp({email:address.trim(),options:{emailRedirectTo:location.origin+"/me"}});setNotice(error?error.message:t("Нэвтрэх холбоосыг имэйлээр илгээлээ.","Check your email for the sign-in link."))}}><label>Email <input required type="email" value={address} onChange={e=>setAddress(e.target.value)} /></label><button className="ml-3 underline">{t("Нэвтрэх холбоос авах","Send sign-in link")}</button></form>
+    <p role="status">{notice || t("Имэйлээр нэвтэрнэ үү. Бүртгэлгүй бол анх нэвтрэхэд бүртгэл автоматаар үүснэ.","Sign in by email. If you have no account yet, one is created the first time you sign in.")}</p>
+    <form onSubmit={async e=>{e.preventDefault(); if(sending)return; setSending(true); try{const {error}=await client.auth.signInWithOtp({email:address.trim(),options:{emailRedirectTo:location.origin+"/me"}});setNotice(error?error.message:t("Нэвтрэх холбоосыг имэйлээр илгээлээ.","Check your email for the sign-in link."))}catch{setNotice(t("Холбогдож чадсангүй. Дахин оролдоно уу.","Could not connect. Try again."))}finally{setSending(false)}}}><label>Email <input required type="email" value={address} onChange={e=>setAddress(e.target.value)} /></label><button disabled={sending} className="ml-3 underline disabled:opacity-50">{t("Нэвтрэх холбоос авах","Send sign-in link")}</button></form>
   </section>;
   return <Profile key={session.user.id} client={client} session={session} intake={intake} onExit={setNotice} />;
 }

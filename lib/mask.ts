@@ -1,86 +1,68 @@
 /**
- * PII Masking for Mongolian contracts
- * Masks: register numbers, phone numbers, bank accounts, names, addresses, health data
+ * PII masking for Mongolian contracts (FR-07).
+ * Masks: register numbers, phones, bank accounts/cards, passports, emails, names, home addresses, diagnoses.
+ * Test: node --experimental-strip-types --test tests/*.test.mjs
  */
 
-// Mongolian register number patterns (various formats)
+// JS \b only knows Latin letters, so boundaries are spelled out with Unicode classes.
+const re = (source: string, flags = "gu") =>
+  new RegExp(`(?<![\\p{L}\\p{N}])(?:${source})(?![\\p{L}\\p{N}])`, flags);
+
+// Amounts like "50000000 төгрөг" must stay readable for the review.
+const NOT_MONEY = "(?!\\s*(?:төг|₮))";
+
 const REGISTER_PATTERNS = [
-  // Format: XXXXXXXXXX (10 digits)
-  /\b\d{10}\b/g,
-  // Format: XX XXXXXX (2+6 digits with space)
-  /\b\d{2}\s?\d{6}\b/g,
-  // Format with letters: АА12345678 or similar
-  /\b[А-ЯA-Z]{2}\d{8}\b/g,
+  re("[А-ЯЁӨҮ]{2}\\s?\\d{8}"),
+  re("(?<=Регистр(?:ийн)?(?:\\s+дугаар)?\\s*[:№]?\\s*)[А-ЯЁӨҮA-Z0-9]{6,12}", "giu"),
 ];
 
-// Mongolian phone numbers: +976 XX XXXX XXXX, 99XXXXXXXX, 88XXXXXXXX, etc.
 const PHONE_PATTERNS = [
-  // +976 XX XXXX XXXX
-  /\+976\s?\d{2}\s?\d{3}\s?\d{3}/g,
-  // 976XXXXXXXXX (without +)
-  /976\d{9}/g,
-  // Local format: XX XXXX XXXX (8 digits after first 2)
-  /\b\d{2}\s?\d{3}\s?\d{3}\b/g,
-  // Mobile prefixes: 99, 88, 98, 97, 96, 95, 94, 93, 91, 89, 88, 86, 85, 80
-  /\b(?:99|98|97|96|95|94|93|91|89|88|86|85|80)\d{6}\b/g,
+  re(`(?<!\\d[\\s-])(?:\\+?976[\\s-]?)?[5-9]\\d{3}[\\s-]?\\d{4}(?![\\s-]\\d)${NOT_MONEY}`), // not inside a card's digit groups
+  re("(?<=Утас(?:ны)?(?:\\s+дугаар)?\\s*:?\\s*)\\+?\\d[\\d ()-]{5,}\\d", "giu"),
 ];
 
-// Bank account numbers (Mongolian banks: 14-20 digits)
 const BANK_ACCOUNT_PATTERNS = [
-  // Standard 16-20 digit account numbers
-  /\b\d{16,20}\b/g,
-  // With spaces: XXXX XXXX XXXX XXXX
-  /\b\d{4}\s\d{4}\s\d{4}\s\d{4}\b/g,
-  // Card-like: XXXX XXXX XXXX XXXX
-  /\b\d{4}[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4}\b/g,
+  re("MN\\d{2}(?:\\s?\\d){16}"), // IBAN
+  re("\\d{4}(?:[\\s-]?\\d{4}){3}"), // card
+  re(`\\d{9,16}${NOT_MONEY}`),
+  re("(?<=данс(?:ны)?(?:\\s+дугаар)?\\s*[:№]\\s*)\\d[\\d -]{5,}\\d", "giu"),
 ];
 
-// Mongolian names: Surname + Given name (Cyrillic)
-// Pattern: Capitalized word + space + Capitalized word(s)
+const ID_PATTERNS = [re("[A-Z]{1,2}\\d{7}")]; // passport
+
+const EMAIL_PATTERNS = [re("[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}")];
+
+// Genitive words that start institution names, not "Батын Болд"-style personal names.
+const INSTITUTIONS = "Улсын|Засгийн|Төрийн|Нийслэлийн|Хотын|Аймгийн|Дүүргийн|Сумын|Хорооны|Банкны|Шүүхийн|Хуулийн|Иргэний|Хөдөлмөрийн|Монголын";
+const NAME_PART = "[А-ЯЁӨҮ][а-яёөү]+(?:-[А-ЯЁӨҮа-яёөү][а-яёөү]+)?";
 const NAME_PATTERNS = [
-  // Full name: Овог Нэр (Cyrillic)
-  /\b[А-ЯЁӨҮ][а-яёөү]+(?:\s+[А-ЯЁӨҮ][а-яёөү]+){1,3}\b/g,
-  // With initials: О. Нэр
-  /\b[А-ЯЁӨҮ]\.\s?[А-ЯЁӨҮ][а-яёөү]+\b/g,
-  // Latin script names
-  /\b[A-Z][a-z]+\s+[A-Z][a-z]+(?:\s+[A-Z][a-z]+)*\b/g,
+  re(`[А-ЯЁӨҮ]\\.\\s?${NAME_PART}`), // Б. Дорж
+  re(`(?!(?:${INSTITUTIONS}) )[А-ЯЁӨҮ][а-яёөү]+(?:ын|ийн|ий|ны|ний|н) +${NAME_PART}`), // Батын Болд
+  re("(?<=(?:Овог,?\\s*нэр|Нэр)\\s*:\\s*)\\p{L}[^\\n,;]{0,58}\\p{L}"), // Нэр: ...
 ];
 
-// Mongolian addresses
+// Flat-level parts identify a home; district and city alone do not, and appear in court clauses.
 const ADDRESS_PATTERNS = [
-  // District + Khoroo + Building + Apartment
-  /\b(?:Сүхбаатар|Чингэлтэй|Баянгол|Баянзүрх|Налайх|Багануур|Баганхونغор|Сайншанд|Дархан|Эрдэнэт)\s+дуурест\s+\d+(?:-р)?\s+хороо/gi,
-  // Street addresses
-  /\b(?:гудамж|талбай|жуулч|зүүн|баруун|төв|хоёулаа)\s+\d+[а-яёөү]?/gi,
-  // Building/apartment: XXX-т байр, XXX-т оршин, XXX тоот
-  /\b\d{1,3}[-\s]?т?\s?(?:байр|оршин|тоот|хаан)\b/gi,
-  // Postal codes: 5 digits
-  /\b\d{5}\b/g,
+  re("\\d+(?:-?р)?\\s*хоро[оа][а-яёөү]*", "giu"),
+  re("\\d+[а-яё]?(?:-?р)?\\s*байр[а-яёөү]*", "giu"),
+  re("\\d+\\s*тоо[тд][а-яёөү]*", "giu"),
+  re("\\d+(?:-?р)?\\s*гудамж[а-яёөү]*", "giu"),
+  re("[А-ЯЁӨҮ][а-яёөү-]+\\s+(?:гудамж|хотхон)[а-яёөү]*", "gu"),
 ];
 
-// Health/medical data patterns
+// Named diagnoses only: generic words (өвчин, эмнэлэг, жирэмсэн) are sick-leave and protection terms the review needs.
 const HEALTH_PATTERNS = [
-  // Diagnosis codes (ICD-10 like)
-  /\b[A-Z]\d{2}(?:\.\d{1,2})?\b/g,
-  // Medical terms in Mongolian
-  /\b(?:эмч|эмнэлэг|шинжилгээ|диагноз|өвчин|хамгаалах|дурсгал|үйлдэл|онцгой|даврах|үнэт|хэтэрхий|нургийн|үрэвслийн|сэтгэлийн|нэрвний|дуу салхи|хөөрхөн|мөчний|шараа|гуурган|үсгийн|шийний|хамрын|уурийн|үлсний|харьсаарын|сорингийн|цагаан шулуун|шар шийд|шимтгэний|сүүний|идэлийн|хилийн|сурвангийн|цахилгаан|магнит|радио|УЗД|ЭКГ|ЭЭГ|МРТ|КТ|рентген|ультрадугаар| лаборатори|шинжилгээний|ангилал|консультаци|рецепт|эмийн|витамин|антибиотик|вакцин|иммун|аллерги|онкологи|кардиологи|невтрологи|гастроэнтерологи|дерматологи|эндокринологи|урологи|гинекологи|педиатри|ортопеди|травматологи|оftalмологи|ОРЛ|психиatri|наркологи|физиотерапи|реабилитаци|санэпидемиологи|гадаад эмч|дотоод эмч|ерөнхий эмч|агшны эмч|уурийн эмч|ныхны эмч|хүйсийн эмч|хүүхдийн эмч|хүйсийн хөгжил|химиотерапи|радиотерапи|операци|аппендицит|гастрит|улцерат|диабет|гипертони|ишемий|инфаркт|инсульт|апоплекс|паркинон|алцгеймер|эпилепси|мн|мн|мн)\b/gi,
-];
-
-// Email addresses
-const EMAIL_PATTERN = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Z|a-z]{2,}\b/g;
-
-// Generic ID patterns (passport, ID cards)
-const ID_PATTERNS = [
-  // Mongolian ID card: 2 letters + 8 digits
-  /\b[А-ЯA-Z]{2}\d{8}\b/g,
-  // Passport: 1-2 letters + 7 digits
-  /\b[A-Z]{1,2}\d{7}\b/g,
+  re("(?<=онош(?:ийн)?\\s*:\\s*)\\S[^\\n;]{0,79}", "giu"), // rest of the line
+  re("(?:чихрийн шижин|хорт хавдар|сүрьеэ|гепатит|элэгний үрэвсэл|астма|эпилепси|сэтгэл гутрал|шизофрени|даралт ихсэлт|зүрхний шигдээс|цус харвалт)[а-яёөү]*", "giu"),
+  re("ХДХВ|ДОХ"), // case-sensitive: "дохио" means signal
+  re("[A-TV-Z]\\d{2}(?:\\.\\d{1,2})?"), // ICD-10
 ];
 
 export type MaskType = "register" | "phone" | "bank" | "name" | "address" | "health" | "email" | "id";
 
 export interface MaskResult {
   maskedText: string;
+  // start/end are positions in the original text.
   masks: Array<{
     type: MaskType;
     original: string;
@@ -96,75 +78,52 @@ const MASK_TOKENS: Record<MaskType, string> = {
   bank: "[ДАНС]",
   name: "[НЭР]",
   address: "[ХАЯГ]",
-  health: "[ЭРҮЛ МЭНД]",
-  email: "[ИМЕЙЛ]",
-  id: "[ХҮНДЭТГЭЛ]",
+  health: "[ЭРҮҮЛ МЭНД]",
+  email: "[ИМЭЙЛ]",
+  id: "[БИЧИГ БАРИМТ]",
 };
 
 export function maskPII(text: string): MaskResult {
   const masks: MaskResult["masks"] = [];
-  let maskedText = text;
-  let offset = 0;
 
+  // Earlier types win where matches overlap.
   const applyMasks = (patterns: RegExp[], type: MaskType) => {
     for (const pattern of patterns) {
-      const matches = [...text.matchAll(pattern)];
-      for (const match of matches) {
-        if (match.index === undefined) continue;
+      for (const match of text.matchAll(pattern)) {
         const original = match[0];
-        const masked = MASK_TOKENS[type];
-        const start = match.index + offset;
+        const start = match.index!;
         const end = start + original.length;
-
-        // Check if this region is already masked
-        const alreadyMasked = masks.some(
-          (m) => start < m.end && end > m.start
-        );
-        if (alreadyMasked) continue;
-
-        masks.push({ type, original, masked, start, end });
+        if (!original.trim() || masks.some((m) => start < m.end && end > m.start)) continue;
+        masks.push({ type, original, masked: MASK_TOKENS[type], start, end });
       }
     }
   };
 
-  // Apply all mask types
+  applyMasks(EMAIL_PATTERNS, "email");
   applyMasks(REGISTER_PATTERNS, "register");
   applyMasks(PHONE_PATTERNS, "phone");
   applyMasks(BANK_ACCOUNT_PATTERNS, "bank");
-  applyMasks(NAME_PATTERNS, "name");
-  applyMasks(ADDRESS_PATTERNS, "address");
-  applyMasks(HEALTH_PATTERNS, "health");
-  applyMasks([EMAIL_PATTERN], "email");
   applyMasks(ID_PATTERNS, "id");
+  applyMasks(HEALTH_PATTERNS, "health");
+  applyMasks(ADDRESS_PATTERNS, "address");
+  applyMasks(NAME_PATTERNS, "name");
 
-  // Sort masks by start position (descending) to replace from end to start
-  masks.sort((a, b) => b.start - a.start);
-
-  // Apply replacements
+  masks.sort((a, b) => a.start - b.start);
+  let maskedText = "";
+  let cursor = 0;
   for (const mask of masks) {
-    maskedText =
-      maskedText.slice(0, mask.start) +
-      mask.masked +
-      maskedText.slice(mask.end);
-    offset += mask.masked.length - (mask.end - mask.start);
+    maskedText += text.slice(cursor, mask.start) + mask.masked;
+    cursor = mask.end;
   }
-
-  return { maskedText, masks };
+  return { maskedText: maskedText + text.slice(cursor), masks };
 }
 
 export function unmaskText(maskedText: string, masks: MaskResult["masks"]): string {
   let result = maskedText;
-  // Sort by start position ascending
-  const sortedMasks = [...masks].sort((a, b) => a.start - b.start);
-  let offset = 0;
-
-  for (const mask of sortedMasks) {
-    const start = mask.start + offset;
-    const end = start + mask.masked.length;
-    result = result.slice(0, start) + mask.original + result.slice(end);
-    offset += mask.original.length - mask.masked.length;
+  // Ascending: everything before each token is already restored, so it sits at its original start.
+  for (const mask of [...masks].sort((a, b) => a.start - b.start)) {
+    result = result.slice(0, mask.start) + mask.original + result.slice(mask.start + mask.masked.length);
   }
-
   return result;
 }
 

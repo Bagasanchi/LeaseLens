@@ -48,6 +48,7 @@ export async function PATCH(
   return NextResponse.json({
     success: true,
     maskedText: text.maskedText,
+    masks: text.masks,
     maskCount: text.masks.length,
   });
 }

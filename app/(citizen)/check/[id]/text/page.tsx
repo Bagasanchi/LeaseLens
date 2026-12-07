@@ -4,13 +4,14 @@ import { useParams } from "next/navigation";
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import MaskedTextViewer from "@/components/MaskedTextViewer";
+import { unmaskText, type MaskResult } from "@/lib/mask";
 
 export default function CheckTextPage() {
   const params = useParams();
   const id = params.id as string;
   const [textData, setTextData] = useState<{
     maskedText: string;
-    masks: Array<{ type: string; original: string; masked: string }>;
+    masks: MaskResult["masks"];
   } | null>(null);
   const [loading, setLoading] = useState(true);
   const [editing, setEditing] = useState(false);
@@ -82,10 +83,7 @@ export default function CheckTextPage() {
   }
 
   const displayText = showOriginal && textData.masks.length > 0
-    ? textData.masks.reduce(
-        (acc, m) => acc.replace(new RegExp(m.masked.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "g"), m.original),
-        textData.maskedText
-      )
+    ? unmaskText(textData.maskedText, textData.masks)
     : textData.maskedText;
 
   return (

@@ -1,7 +1,10 @@
+import { requireUser } from "@/lib/auth";
 import { NextResponse } from "next/server";
 import { store } from "@/lib/store";
 
-export async function GET() {
+export async function GET(req: Request) {
+  const auth = await requireUser(req, ["lawyer", "admin"]);
+  if (!auth.ok) return auth.response;
   // Queue = checks ready for review (ai_processing or ai_ready) that are unclaimed or active
   const queue = store.checks
     .filter((c) => (c.status === "ai_processing" || c.status === "ai_ready") && !c.lawyerId)

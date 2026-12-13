@@ -1,8 +1,11 @@
+import { requireUser } from "@/lib/auth";
 import { spawn } from "node:child_process";
 import path from "node:path";
 import { maskPII } from "@/lib/mask";
 
 export async function POST(req: Request) {
+  const auth = await requireUser(req);
+  if (!auth.ok) return auth.response;
   try {
     if (process.env.VERCEL) {
       // Preserve the upload body and use the visitor's current deployment origin.

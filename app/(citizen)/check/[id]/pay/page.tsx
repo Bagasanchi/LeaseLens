@@ -1,4 +1,5 @@
 "use client";
+import { useAuthFetch, accessMessage } from "@/components/AuthSession";
 
 import { useParams } from "next/navigation";
 import { useState, useEffect } from "react";
@@ -18,6 +19,7 @@ export default function CheckPayPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [paid, setPaid] = useState(false);
+  const authFetch = useAuthFetch();
 
   const packages = {
     standard: { name: "Стандарт", price: 15000, time: "4 цаг", desc: "Ажлын 4 цагт хуульч хянаж батална" },
@@ -27,12 +29,12 @@ export default function CheckPayPage() {
   useEffect(() => {
     const fetchPayment = async () => {
       try {
-        const res = await fetch(`/api/checks/${id}/pay`, {
+        const res = await authFetch(`/api/checks/${id}/pay`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ package: packageType }),
         });
-        if (!res.ok) throw new Error("Төлбөрийн мэдээлэл авахад алдаа гарлаа");
+        if (!res.ok) throw new Error(accessMessage(res.status) || "Төлбөрийн мэдээлэл авахад алдаа гарлаа");
         const data = await res.json();
         setQrCode(data.qrCode);
         setInvoiceId(data.invoiceId);
@@ -41,7 +43,7 @@ export default function CheckPayPage() {
       }
     };
     fetchPayment();
-  }, [id, packageType]);
+  }, [id, packageType, authFetch]);
 
   useEffect(() => {
     if (timer > 0 && !paid) {
@@ -56,8 +58,8 @@ export default function CheckPayPage() {
   const checkPaymentStatus = async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/qpay/callback?invoice_id=${invoiceId}`);
-      if (!res.ok) throw new Error("Төлбөрийг шалгахад алдаа гарлаа");
+      const res = await authFetch(`/api/qpay/callback?invoice_id=${encodeURIComponent(invoiceId)}`);
+      if (!res.ok) throw new Error(accessMessage(res.status) || "Төлбөрийг шалгахад алдаа гарлаа");
       const data = await res.json();
       if (data.paid) {
         setPaid(true);

@@ -1,4 +1,5 @@
 "use client";
+import { useAuthFetch, accessMessage } from "@/components/AuthSession";
 
 import { useParams } from "next/navigation";
 import { useState, useEffect } from "react";
@@ -42,12 +43,13 @@ export default function LawyerReviewPage() {
     suggestion: "",
   });
   const [generalNote, setGeneralNote] = useState("");
+  const authFetch = useAuthFetch();
 
   useEffect(() => {
     const fetchReview = async () => {
       try {
-        const res = await fetch(`/api/lawyer/review/${id}`);
-        if (!res.ok) throw new Error("Хяналтын мэдээлэл авахад алдаа гарлаа");
+        const res = await authFetch(`/api/lawyer/review/${id}`);
+        if (!res.ok) throw new Error(accessMessage(res.status) || "Хяналтын мэдээлэл авахад алдаа гарлаа");
         const reviewData = await res.json();
         setData(reviewData);
       } catch (err) {
@@ -57,12 +59,12 @@ export default function LawyerReviewPage() {
       }
     };
     fetchReview();
-  }, [id]);
+  }, [id, authFetch]);
 
   const handleFindingAction = async (findingId: string, action: "approve" | "edit" | "reject", updatedFinding?: Partial<Finding>) => {
     setSaving(true);
     try {
-      const res = await fetch(`/api/lawyer/findings/${findingId}`, {
+      const res = await authFetch(`/api/lawyer/findings/${findingId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, ...updatedFinding }),
@@ -91,7 +93,7 @@ export default function LawyerReviewPage() {
     }
     setSaving(true);
     try {
-      const res = await fetch(`/api/lawyer/checks/${id}/findings`, {
+      const res = await authFetch(`/api/lawyer/checks/${id}/findings`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(newFinding),
@@ -117,7 +119,7 @@ export default function LawyerReviewPage() {
     }
     setSubmitting(true);
     try {
-      const res = await fetch(`/api/lawyer/checks/${id}/approve`, {
+      const res = await authFetch(`/api/lawyer/checks/${id}/approve`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ generalNote, overallRisk: data.overallRisk }),

@@ -1,3 +1,4 @@
+import { requireUser } from "@/lib/auth";
 import { NextResponse } from "next/server";
 import { store } from "@/lib/store";
 
@@ -19,7 +20,9 @@ function businessHoursDiff(start: Date, end: Date): number {
   return hours;
 }
 
-export async function GET() {
+export async function GET(req: Request) {
+  const auth = await requireUser(req, ["admin"]);
+  if (!auth.ok) return auth.response;
   const now = new Date();
   const checks = store.checks;
 

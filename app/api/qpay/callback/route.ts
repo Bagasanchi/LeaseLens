@@ -1,3 +1,4 @@
+import { requireUser } from "@/lib/auth";
 import { NextResponse } from "next/server";
 import { store, getCheck, addAudit } from "@/lib/store";
 
@@ -7,6 +8,8 @@ import { store, getCheck, addAudit } from "@/lib/store";
  * In demo mode, a GET with `invoice_id` returns the current payment state.
  */
 export async function GET(req: Request) {
+  const auth = await requireUser(req);
+  if (!auth.ok) return auth.response;
   const url = new URL(req.url);
   const invoiceId = url.searchParams.get("invoice_id");
 
@@ -40,6 +43,13 @@ export async function GET(req: Request) {
 }
 
 export async function POST(req: Request) {
+  // Called by QPay, not by a signed-in user, so it needs a shared secret instead.
+  // Set QPAY_CALLBACK_SECRET and give QPay the callback URL with ?secret=<value>.
+  const secret = process.env.QPAY_CALLBACK_SECRET;
+  if (!secret) return NextResponse.json({ error: "Payment callback is not configured." }, { status: 503 });
+  if (new URL(req.url).searchParams.get("secret") !== secret) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
   const body = await req.json().catch(() => ({}));
   const invoiceId = body.invoice_id ?? body.invoiceId;
 

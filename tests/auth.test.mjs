@@ -1,0 +1,84 @@
+// Run: node --experimental-strip-types --test tests/*.test.mjs
+import assert from "node:assert/strict";
+import test from "node:test";
+import http from "node:http";
+import { requireUser, rolesOf } from "../lib/auth.ts";
+import { claimContractReview, claimInMemory, resetInMemoryLimits } from "../lib/rate-limit.ts";
+
+// A stand-in for Supabase: /auth/v1/user and /rest/v1/rpc/claim_contract_review.
+const users = {
+  "tok-user": { id: "u1", email: "a@example.com", app_metadata: {} },
+  "tok-admin": { id: "u2", email: "b@example.com", app_metadata: { role: "admin" } },
+  "tok-lawyer": { id: "u3", email: "c@example.com", app_metadata: { roles: ["lawyer"] } },
+};
+let rpc = "missing";
+const server = http.createServer((req, res) => {
+  const token = /^Bearer (.+)$/.exec(req.headers.authorization || "")?.[1];
+  res.setHeader("Content-Type", "application/json");
+  if (req.url === "/auth/v1/user") {
+    const user = users[token];
+    res.statusCode = user ? 200 : 401;
+    return res.end(JSON.stringify(user || { msg: "invalid JWT" }));
+  }
+  if (req.url === "/rest/v1/rpc/claim_contract_review") {
+    if (rpc === "missing") { res.statusCode = 404; return res.end(JSON.stringify({ code: "PGRST202" })); }
+    return res.end(JSON.stringify(rpc === "deny" ? { allowed: false, retry_after_seconds: 42 } : { allowed: true }));
+  }
+  res.statusCode = 404; res.end("{}");
+});
+await new Promise((r) => server.listen(0, "127.0.0.1", r));
+process.env.SUPABASE_URL = `http://127.0.0.1:${server.address().port}`;
+process.env.SUPABASE_PUBLISHABLE_KEY = "sb_publishable_test";
+test.after(() => server.close());
+
+const req = (token) => new Request("http://x/api", { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+
+test("no token is 401", async () => {
+  const r = await requireUser(req());
+  assert.equal(r.ok, false); assert.equal(r.response.status, 401);
+});
+test("bad token is 401", async () => {
+  const r = await requireUser(req("nope"));
+  assert.equal(r.ok, false); assert.equal(r.response.status, 401);
+});
+test("signed-in user passes without a role", async () => {
+  const r = await requireUser(req("tok-user"));
+  assert.equal(r.ok, true); assert.equal(r.user.id, "u1");
+});
+test("roles come from app_metadata only", async () => {
+  assert.equal((await requireUser(req("tok-user"), ["admin"])).response.status, 403);
+  assert.equal((await requireUser(req("tok-admin"), ["admin"])).ok, true);
+  assert.equal((await requireUser(req("tok-lawyer"), ["admin"])).response.status, 403);
+  assert.equal((await requireUser(req("tok-lawyer"), ["lawyer", "admin"])).ok, true);
+  assert.deepEqual(rolesOf({ role: "admin", roles: ["lawyer", 3] }), ["admin", "lawyer"]);
+  assert.deepEqual(rolesOf(null), []);
+});
+test("missing configuration is 503", async () => {
+  const saved = process.env.SUPABASE_URL; delete process.env.SUPABASE_URL;
+  try { assert.equal((await requireUser(req("tok-user"))).response.status, 503); }
+  finally { process.env.SUPABASE_URL = saved; }
+});
+
+test("in-memory limit: 5 per 10 minutes, 20 per day", () => {
+  resetInMemoryLimits();
+  const t0 = 1_000_000_000_000;
+  for (let i = 0; i < 5; i++) assert.equal(claimInMemory("m", t0 + i).allowed, true);
+  const sixth = claimInMemory("m", t0 + 10);
+  assert.equal(sixth.allowed, false); assert.ok(sixth.retryAfterSeconds > 0 && sixth.retryAfterSeconds <= 600);
+  assert.equal(claimInMemory("other", t0 + 10).allowed, true, "limits are per user");
+  let t = t0 + 11 * 60_000, allowed = 5;
+  while (claimInMemory("m", t).allowed) { allowed++; t += 3 * 60_000; }
+  assert.equal(allowed, 20);
+  assert.equal(claimInMemory("m", t0 + 25 * 3600_000).allowed, true, "resets after a day");
+});
+test("database limit is used when installed, memory limit when not", async () => {
+  resetInMemoryLimits();
+  rpc = "deny";
+  const denied = await claimContractReview("u1", "tok-user");
+  assert.deepEqual(denied, { allowed: false, retryAfterSeconds: 42 });
+  rpc = "allow";
+  for (let i = 0; i < 8; i++) assert.equal((await claimContractReview("u1", "tok-user")).allowed, true);
+  rpc = "missing";
+  for (let i = 0; i < 5; i++) assert.equal((await claimContractReview("u1", "tok-user")).allowed, true);
+  assert.equal((await claimContractReview("u1", "tok-user")).allowed, false);
+});

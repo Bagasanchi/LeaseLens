@@ -1,10 +1,23 @@
+import { requireUser } from "@/lib/auth";
+import { claimContractReview } from "@/lib/rate-limit";
+
 export async function POST(req: Request) {
-  const {text, type, question, consent, language} = await req.json();
+  // Only signed-in users can run reviews: each one is paid for with the server's Gemini key.
+  const auth = await requireUser(req);
+  if (!auth.ok) return auth.response;
+  const {text, type, question, consent, language} = await req.json().catch(() => ({}));
   if (!consent || typeof text !== "string" || text.trim().length < 30 || text.length > 80000 || typeof question !== "string" || question.length > 500)
     return Response.json({error:"Check the text length and confirm consent."},{status:400});
   const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
   if (!key) return Response.json({error:"Gemini is not configured on this server."},{status:503});
   const model = process.env.GEMINI_MODEL || "gemini-3.8-flash";
+  const slot = await claimContractReview(auth.user.id, auth.token);
+  if (!slot.allowed) {
+    return Response.json(
+      {error: language === "en" ? "Review limit reached. Try again later." : "Шалгах хязгаарт хүрлээ. Дараа дахин оролдоно уу."},
+      {status:429, headers:{"Retry-After": String(slot.retryAfterSeconds)}}
+    );
+  }
   try {
     const res = await fetch(
       "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent",

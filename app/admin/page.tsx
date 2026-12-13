@@ -1,4 +1,5 @@
 "use client";
+import { useAuthFetch, accessMessage } from "@/components/AuthSession";
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
@@ -39,15 +40,18 @@ export default function AdminDashboardPage() {
   const [metrics, setMetrics] = useState<AdminMetrics | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const authFetch = useAuthFetch();
 
   useEffect(() => {
     const fetchData = async () => {
       try {
         const [queueRes, lawyersRes, metricsRes] = await Promise.all([
-          fetch("/api/admin/queue"),
-          fetch("/api/admin/lawyers"),
-          fetch("/api/admin/metrics"),
+          authFetch("/api/admin/queue"),
+          authFetch("/api/admin/lawyers"),
+          authFetch("/api/admin/metrics"),
         ]);
+        const denied = [queueRes, lawyersRes, metricsRes].map((r) => accessMessage(r.status)).find(Boolean);
+        if (denied) setError(denied);
         if (queueRes.ok) setQueue(await queueRes.json());
         if (lawyersRes.ok) setLawyers(await lawyersRes.json());
         if (metricsRes.ok) setMetrics(await metricsRes.json());
@@ -60,7 +64,7 @@ export default function AdminDashboardPage() {
     fetchData();
     const interval = setInterval(fetchData, 30000);
     return () => clearInterval(interval);
-  }, []);
+  }, [authFetch]);
 
   const getTimeRemaining = (dueAt: string) => {
     const due = new Date(dueAt).getTime();
@@ -83,7 +87,7 @@ export default function AdminDashboardPage() {
 
   const reassignCheck = async (id: string) => {
     try {
-      const res = await fetch(`/api/admin/checks/${id}/reassign`, { method: "POST" });
+      const res = await authFetch(`/api/admin/checks/${id}/reassign`, { method: "POST" });
       if (!res.ok) throw new Error("Шилжүүлэхэд алдаа гарлаа");
       window.location.reload();
     } catch (err) {
@@ -93,7 +97,7 @@ export default function AdminDashboardPage() {
 
   const verifyLawyer = async (id: string, action: "verify" | "reject") => {
     try {
-      const res = await fetch(`/api/admin/lawyers/${id}/${action}`, { method: "POST" });
+      const res = await authFetch(`/api/admin/lawyers/${id}/${action}`, { method: "POST" });
       if (!res.ok) throw new Error(action === "verify" ? "Баталгаажуулахад алдаа гарлаа" : "Буцаахад алдаа гарлаа");
       window.location.reload();
     } catch (err) {
@@ -103,7 +107,7 @@ export default function AdminDashboardPage() {
 
   const updatePricing = async (standard: number, urgent: number) => {
     try {
-      const res = await fetch("/api/admin/pricing", {
+      const res = await authFetch("/api/admin/pricing", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ standard, urgent }),

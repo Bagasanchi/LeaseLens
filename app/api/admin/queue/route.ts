@@ -1,7 +1,10 @@
+import { requireUser } from "@/lib/auth";
 import { NextResponse } from "next/server";
 import { store } from "@/lib/store";
 
-export async function GET() {
+export async function GET(req: Request) {
+  const auth = await requireUser(req, ["admin"]);
+  if (!auth.ok) return auth.response;
   const queue = store.checks
     .filter(
       (c) =>
@@ -22,6 +25,8 @@ export async function GET() {
 }
 
 export async function POST(req: Request) {
+  const auth = await requireUser(req, ["admin"]);
+  if (!auth.ok) return auth.response;
   // Reassign overdue check to another lawyer
   const body = await req.json();
   const checkId = body.checkId;

@@ -1,10 +1,13 @@
+import { requireUser } from "@/lib/auth";
 import { NextResponse } from "next/server";
 import { store, getCheck, getFindings, getText, recalcOverallRisk } from "@/lib/store";
 
 export async function GET(
-  _req: Request,
+  req: Request,
   { params }: { params: Promise<{ id: string }> }
 ) {
+  const auth = await requireUser(req, ["lawyer", "admin"]);
+  if (!auth.ok) return auth.response;
   const { id } = await params;
   const check = getCheck(id);
 

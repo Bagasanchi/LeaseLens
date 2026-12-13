@@ -31,3 +31,29 @@ select id, email, raw_user_meta_data ->> 'lease_deletion_requested_at' as reques
 from auth.users
 where raw_user_meta_data ->> 'lease_deletion_requested_at' is not null;
 ```
+
+### API sign-in and roles
+
+Every API route that costs money or shows review, payment or admin data checks the Supabase session on the server (`lib/auth.ts`). The browser sends the access token as `Authorization: Bearer <token>`; pages get it through `useAuthFetch()` in `components/AuthSession.tsx`.
+
+| Routes | Who can call them |
+| --- | --- |
+| `/api/contract-review`, `/api/contract-text`, `/api/extract` | Any signed-in user |
+| `/api/payments`, `/api/checks/[id]/pay`, `GET /api/qpay/callback` | Any signed-in user |
+| `/api/lawyer/*` | Users with the `lawyer` or `admin` role |
+| `/api/admin/*` | Users with the `admin` role |
+| `POST /api/qpay/callback` | QPay, with `?secret=` matching `QPAY_CALLBACK_SECRET` |
+
+Roles live in the user's `app_metadata`, which only the Supabase dashboard or a service key can change, so users cannot grant themselves a role. To make someone an admin, run this in the Supabase SQL editor:
+
+```sql
+update auth.users
+set raw_app_meta_data = raw_app_meta_data || '{"role": "admin"}'
+where email = 'name@example.com';
+```
+
+Use `"lawyer"` for lawyers. The user has to sign in again before the new role shows in their token.
+
+### Contract review limit
+
+Each signed-in user can run 5 AI reviews per 10 minutes and 20 per day. Apply `supabase/migrations/202612130001_contract_review_rate_limit.sql` so the limit is counted in the database across all server instances. Until it is applied, the server falls back to a weaker limit kept in memory per instance.

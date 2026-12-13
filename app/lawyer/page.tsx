@@ -1,4 +1,5 @@
 "use client";
+import { useAuthFetch, accessMessage } from "@/components/AuthSession";
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
@@ -16,14 +17,15 @@ export default function LawyerQueuePage() {
   const [queue, setQueue] = useState<QueuedCheck[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const authFetch = useAuthFetch();
   const [earningsToday, setEarningsToday] = useState(0);
   const [activeCount, setActiveCount] = useState(0);
 
   useEffect(() => {
     const fetchQueue = async () => {
       try {
-        const res = await fetch("/api/lawyer/queue");
-        if (!res.ok) throw new Error("Дараалал авахад алдаа гарлаа");
+        const res = await authFetch("/api/lawyer/queue");
+        if (!res.ok) throw new Error(accessMessage(res.status) || "Дараалал авахад алдаа гарлаа");
         const data = await res.json();
         setQueue(data.queue || []);
         setEarningsToday(data.earningsToday || 0);
@@ -37,11 +39,11 @@ export default function LawyerQueuePage() {
     fetchQueue();
     const interval = setInterval(fetchQueue, 30000);
     return () => clearInterval(interval);
-  }, []);
+  }, [authFetch]);
 
   const claimCheck = async (id: string) => {
     try {
-      const res = await fetch(`/api/lawyer/checks/${id}/claim`, { method: "POST" });
+      const res = await authFetch(`/api/lawyer/checks/${id}/claim`, { method: "POST" });
       if (!res.ok) throw new Error("Гэрээ авахад алдаа гарлаа");
       window.location.href = `/lawyer/review/${id}`;
     } catch (err) {

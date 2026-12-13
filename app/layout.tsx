@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import "./globals.css";
 import { Preferences } from "@/components/Preferences";
+import { AuthSession } from "@/components/AuthSession";
 
 export const metadata: Metadata = {
   title: "Lease Lens",
@@ -20,7 +21,7 @@ export default function RootLayout({
         <link rel="preconnect" href="https://fonts.gstatic.com" crossOrigin="anonymous" />
         <link href="https://fonts.googleapis.com/css2?family=Golos+Text:wght@400;500;600;700&display=swap" rel="stylesheet" />
       </head>
-      <body className="antialiased"><Preferences>{children}</Preferences></body>
+      <body className="antialiased"><Preferences><AuthSession url={process.env.SUPABASE_URL} publicKey={process.env.SUPABASE_PUBLISHABLE_KEY}>{children}</AuthSession></Preferences></body>
     </html>
   );
 }

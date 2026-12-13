@@ -1,16 +1,24 @@
 "use client";
-import {createClient} from "@supabase/supabase-js";
+import {getBrowserClient} from "@/lib/supabase-browser";
+import type {Session} from "@supabase/supabase-js";
 import {reportTopics, type ReviewOutput} from "@/lib/report-topics";
 import {useText} from "@/components/Preferences";
 
 import { maskPII } from "@/lib/mask";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 
 type CheckStep = "type" | "upload" | "consent";
 
 export default function ReviewForm({url,publicKey}:{url?:string;publicKey?:string}) {
-  const [client] = useState(()=>url && publicKey ? createClient(url,publicKey) : null);
+  const [client] = useState(()=>url && publicKey ? getBrowserClient(url,publicKey) : null);
+  // undefined while loading; null when signed out. Reviews need a signed-in account.
+  const [session,setSession] = useState<Session|null|undefined>(client ? undefined : null);
+  useEffect(()=>{
+    if(!client) return;
+    const {data} = client.auth.onAuthStateChange((_event,current)=>setSession(current));
+    return ()=>data.subscription.unsubscribe();
+  },[client]);
   const [saveState,setSaveState] = useState<"guest"|"saving"|"saved"|"failed">("guest");
   const [pending,setPending] = useState<{id:string;owner:string;lang:string}|null>(null);
   const t=useText();
@@ -73,9 +81,11 @@ export default function ReviewForm({url,publicKey}:{url?:string;publicKey?:strin
     setLoading(true);
     setError("");
     try {
+      const token = (await client?.auth.getSession())?.data.session?.access_token;
+      if (!token) throw new Error(t("Гэрээ шалгахын тулд эхлээд нэвтэрнэ үү.","Sign in to review a contract."));
       const parts: string[] = [];
       for (const file of files) {
-        const res = await fetch("/api/contract-text",{method:"POST",body:file});
+        const res = await fetch("/api/contract-text",{method:"POST",headers:{Authorization:`Bearer ${token}`},body:file});
         const data = await res.json().catch(() => null);
         if (!res.ok || typeof data?.text !== "string") {
           throw new Error(data?.error || t("Файл унших үйлчилгээ түр боломжгүй байна. Дахин оролдоно уу.","File extraction is unavailable. Please try again."));
@@ -112,9 +122,11 @@ export default function ReviewForm({url,publicKey}:{url?:string;publicKey?:strin
     setLoading(true);
     setError("");
     try {
-      const owner = (await client?.auth.getSession())?.data.session?.user.id;
+      const current = (await client?.auth.getSession())?.data.session;
+      if (!current) throw new Error(t("Гэрээ шалгахын тулд эхлээд нэвтэрнэ үү.","Sign in to review a contract."));
+      const owner = current.user.id;
       const lang = document.documentElement.lang;
-      const response = await fetch("/api/contract-review",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({type,question,text:preview,consent:true,language:document.documentElement.lang})});
+      const response = await fetch("/api/contract-review",{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${current.access_token}`},body:JSON.stringify({type,question,text:preview,consent:true,language:document.documentElement.lang})});
       const data = await response.json();
       if(!response.ok) throw new Error(data.error);
       setReport(data);
@@ -186,6 +198,7 @@ export default function ReviewForm({url,publicKey}:{url?:string;publicKey?:strin
         {renderStepIndicator()}
 
         <div className="bg-white rounded-xl border border-gray-200 p-6">
+          {session === null && <div className="mb-4 p-3 bg-cobalt-50 text-sm rounded-lg">{t("Гэрээ шалгахын тулд нэвтэрнэ үү.","Sign in to review a contract.")} <a href="/me" className="underline">{t("Нэвтрэх","Sign in")}</a></div>}
           {error && <div className="mb-4 p-3 bg-red-50 text-red-600 text-sm rounded-lg">{error}</div>}
 
           {step === "type" && (

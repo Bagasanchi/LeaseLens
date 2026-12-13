@@ -3,6 +3,9 @@ from io import BytesIO
 from pathlib import Path
 from zipfile import ZipFile
 import json
+import os
+import urllib.error
+import urllib.request
 import sys
 import xml.etree.ElementTree as ET
 from pypdf import PdfReader
@@ -34,8 +37,27 @@ def extract(data):
         raise DocumentError("Use a readable contract of 30 to 80,000 characters.")
     return text.strip()
 
+def signed_in(authorization):
+    """True when the request carries a valid Supabase session (same check as lib/auth.ts)."""
+    url, key = os.environ.get("SUPABASE_URL"), os.environ.get("SUPABASE_PUBLISHABLE_KEY")
+    if not url or not key or not authorization or not authorization.lower().startswith("bearer "):
+        return False
+    request = urllib.request.Request(url.rstrip("/") + "/auth/v1/user", headers={"apikey": key, "Authorization": authorization})
+    try:
+        with urllib.request.urlopen(request, timeout=10) as response:
+            return response.status == 200 and isinstance(json.load(response).get("id"), str)
+    except (urllib.error.URLError, ValueError, TimeoutError, AttributeError):
+        return False
+
 class handler(BaseHTTPRequestHandler):
     def do_POST(self):
+        if not signed_in(self.headers.get("Authorization", "")):
+            self.send_response(401)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(json.dumps({"error": "Please sign in."}).encode())
+            return
         size = int(self.headers.get("Content-Length", "0"))
         try:
             if not 0 < size <= 4_000_000:

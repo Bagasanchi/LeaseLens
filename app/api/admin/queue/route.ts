@@ -1,43 +1,29 @@
 import { requireUser } from "@/lib/auth";
-import { NextResponse } from "next/server";
-import { store } from "@/lib/store";
+import { dbErrorResponse, jsonResponse, userDb } from "@/lib/db";
 
+type Row = {
+  id: string; contract_type: "rental" | "labor"; review_status: string; sla_due_at: string;
+  created_at: string; lawyer_id: string | null; lease_lawyers: { full_name: string } | null;
+};
+
+// Every report waiting for or under lawyer review.
 export async function GET(req: Request) {
   const auth = await requireUser(req, ["admin"]);
   if (!auth.ok) return auth.response;
-  const queue = store.checks
-    .filter(
-      (c) =>
-        (c.status === "ai_processing" || c.status === "ai_ready" || c.status === "in_review") &&
-        c.slaDueAt
-    )
-    .map((c) => ({
-      id: c.id,
-      type: c.type,
-      package: c.package,
-      slaDueAt: c.slaDueAt,
-      createdAt: c.createdAt,
-      pages: c.pages,
-      lawyerId: c.lawyerId,
-    }));
-
-  return NextResponse.json(queue);
-}
-
-export async function POST(req: Request) {
-  const auth = await requireUser(req, ["admin"]);
-  if (!auth.ok) return auth.response;
-  // Reassign overdue check to another lawyer
-  const body = await req.json();
-  const checkId = body.checkId;
-
-  const check = store.checks.find((c) => c.id === checkId);
-  if (!check) {
-    return NextResponse.json({ error: "Шалгалт олдсонгүй" }, { status: 404 });
-  }
-
-  check.lawyerId = undefined;
-  check.lawyerName = undefined;
-  check.status = "ai_ready";
-  return NextResponse.json({ success: true });
+  const { data, error } = await userDb(auth.token)
+    .from("lease_ai_reports")
+    .select("id,contract_type,review_status,sla_due_at,created_at,lawyer_id,lease_lawyers(full_name)")
+    .in("review_status", ["queued", "in_review"])
+    .order("sla_due_at", { ascending: true })
+    .limit(500);
+  if (error) return dbErrorResponse(error);
+  return jsonResponse(((data ?? []) as unknown as Row[]).map((r) => ({
+    id: r.id,
+    type: r.contract_type,
+    status: r.review_status,
+    slaDueAt: r.sla_due_at,
+    createdAt: r.created_at,
+    lawyerId: r.lawyer_id ?? undefined,
+    lawyerName: r.lease_lawyers?.full_name,
+  })));
 }

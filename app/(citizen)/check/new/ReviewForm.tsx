@@ -19,8 +19,8 @@ export default function ReviewForm({url,publicKey}:{url?:string;publicKey?:strin
     const {data} = client.auth.onAuthStateChange((_event,current)=>setSession(current));
     return ()=>data.subscription.unsubscribe();
   },[client]);
-  const [saveState,setSaveState] = useState<"guest"|"saving"|"saved"|"failed">("guest");
-  const [pending,setPending] = useState<{id:string;owner:string;lang:string}|null>(null);
+  // The server saves each review and puts it in the lawyer queue.
+  const [saved,setSaved] = useState(false);
   const t=useText();
   const router = useRouter();
   const [step, setStep] = useState<CheckStep>("type");
@@ -103,17 +103,6 @@ export default function ReviewForm({url,publicKey}:{url?:string;publicKey?:strin
     }
   };
 
-  async function persist(output:ReviewOutput, item:{id:string;owner:string;lang:string}) {
-    setSaveState("saving");
-    try {
-      const session = await client?.auth.getSession();
-      if (!client || session?.data.session?.user.id !== item.owner) throw new Error();
-      const {error} = await client.rpc("save_lease_ai_report",{review_id:item.id,kind:type,lang:item.lang,report:output});
-      if(error) throw error;
-      setSaveState("saved");
-    } catch { setSaveState("failed"); }
-  }
-
   const handleConsentSubmit = async () => {
     if (!consent.ai || !consent.lawyer || !consent.transfer) {
       setError(t("Бүх зөвшөөрлийг чагтлана уу","Confirm all three items"));
@@ -124,25 +113,18 @@ export default function ReviewForm({url,publicKey}:{url?:string;publicKey?:strin
     try {
       const current = (await client?.auth.getSession())?.data.session;
       if (!current) throw new Error(t("Гэрээ шалгахын тулд эхлээд нэвтэрнэ үү.","Sign in to review a contract."));
-      const owner = current.user.id;
-      const lang = document.documentElement.lang;
       const response = await fetch("/api/contract-review",{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${current.access_token}`},body:JSON.stringify({type,question,text:preview,consent:true,language:document.documentElement.lang})});
       const data = await response.json();
       if(!response.ok) throw new Error(data.error);
-      setReport(data);
-      if(owner) {
-        const item = {id:crypto.randomUUID(),owner,lang};
-        setPending(item);
-        await persist(data,item);
-      } else { setPending(null); setSaveState("guest"); }
+      setSaved(data.saved === true);
+      setReport({summary:data.summary,findings:data.findings});
     } catch(err) {
       setError(err instanceof Error ? err.message : "AI review failed.");
     } finally { setLoading(false); }
 
   };
 
-  if(report) return <main className="max-w-2xl mx-auto p-6 space-y-5"><h1 className="text-2xl font-bold">{t("AI шинжилгээ","AI review")}</h1><p>{t("Хуульч хянаагүй урьдчилсан тайлан","Preliminary report without lawyer review")}</p><p role="status">{saveState==="saved" ? t("Миний санд хадгаллаа.","Saved to My library.") : saveState==="saving" ? t("Хадгалж байна…","Saving…") : saveState==="failed" ? t("Тайлан хадгалагдсангүй.","The report could not be saved.") : t("Зочны тайлан хадгалагдахгүй.","Guest reviews are not saved.")}</p>
-    {saveState==="failed" && pending && <button onClick={()=>persist(report,pending)}>{t("Дахин хадгалах","Retry save")}</button>}
+  if(report) return <main className="max-w-2xl mx-auto p-6 space-y-5"><h1 className="text-2xl font-bold">{t("AI шинжилгээ","AI review")}</h1><p>{t("Урьдчилсан тайлан: хуульч хараахан хянаагүй.","Preliminary report: not yet reviewed by a lawyer.")}</p><p role="status">{saved ? t("Миний санд хадгаллаа. Хуульч хянаж баталсны дараа хянагдсан хувилбар тэнд гарна.","Saved to My library. Once a lawyer has reviewed and approved it, the reviewed version appears there.") : t("Тайлан хадгалагдсангүй, хуульчид илгээгдсэнгүй. Дахин шалгана уу.","The report could not be saved or sent for lawyer review. Please run the check again.")}</p>
     <p>{report.summary}</p>{report.findings.map((f,i)=><article className="border rounded-xl p-4 space-y-2" key={i}><strong>{({high:t("Өндөр","High"),mid:t("Дунд","Medium"),low:t("Бага","Low")} as Record<string,string>)[f.risk]} эрсдэл</strong><p>{t(reportTopics[f.topic][0],reportTopics[f.topic][1])}</p><blockquote>{f.quote}</blockquote><p>{f.explanation}</p><p>{f.suggestion}</p></article>)}<button onClick={()=>{setReport(null);setFiles([]);setPreview("");setQuestion("");setConsent(consentFlags);setStep("type")}}>{t("Шинэ гэрээ шалгах","Check another contract")}</button></main>;
 
   const renderStepIndicator = () => (
@@ -343,7 +325,7 @@ export default function ReviewForm({url,publicKey}:{url?:string;publicKey?:strin
             </div>
           )}
 
-          {step === "consent" && <p>{t("Нэвтэрсэн бол тайлан таны санд хадгалагдана.","When signed in, your report is saved to your library.")}</p>}
+          {step === "consent" && <p>{t("Тайлан таны санд хадгалагдаж, хуульч хянана.","Your report is saved to your library and reviewed by a lawyer.")}</p>}
           {step === "consent" && (
             <div className="space-y-6">
               <div>
@@ -356,7 +338,7 @@ export default function ReviewForm({url,publicKey}:{url?:string;publicKey?:strin
               </label>
               {[
                 {key:"ai",title:t("AI шинжилгээ","AI review"),desc:t("Текст болон асуултаа AI загвараар шинжлүүлэхийг зөвшөөрч байна.","I agree to have AI review this text and my question.")},
-                {key:"lawyer",title:t("Урьдчилсан тайлан","Preliminary report"),desc:t("Тайланг хуульч хянаагүй гэдгийг ойлгож байна.","I understand a lawyer has not reviewed this report.")},
+                {key:"lawyer",title:t("Урьдчилсан тайлан ба хуульчийн хяналт","Preliminary report and lawyer review"),desc:t("Эхний тайланг хуульч хянаагүй гэдгийг ойлгож байна. Хувийн мэдээллийг нуусан гэрээний текст, асуулт болон тайланг хадгалж, Lease Lens-ийн тусгай зөвшөөрөлтэй хуульч хянахыг зөвшөөрч байна.","I understand the first report has not been reviewed by a lawyer. I agree that the contract text (with personal details hidden), my question and the report are stored and reviewed by a licensed Lease Lens lawyer.")},
                 {key:"transfer",title:t("Текст дамжуулах","Send text"),desc:t("Дээрх текст болон асуултыг AI үйлчилгээ рүү илгээхийг зөвшөөрч байна.","I agree to send this text and question to the AI provider.")},
               ].map(({ key, title, desc }) => (
                 <label

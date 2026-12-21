@@ -7,21 +7,22 @@ import Link from "next/link";
 type QueuedCheck = {
   id: string;
   type: "rental" | "labor";
-  package: "standard" | "urgent";
+  status: "queued" | "in_review";
   slaDueAt: string;
   createdAt: string;
-  pages: number;
   lawyerId?: string;
+  lawyerName?: string;
 };
 
 type Lawyer = {
   id: string;
+  email: string | null;
   name: string;
   licenseNumber: string;
   verified: boolean;
+  suspended: boolean;
   activeChecks: number;
-  totalEarnings: number;
-  avgRating: number;
+  approvedChecks: number;
 };
 
 type AdminMetrics = {
@@ -40,7 +41,10 @@ export default function AdminDashboardPage() {
   const [metrics, setMetrics] = useState<AdminMetrics | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [newLawyer, setNewLawyer] = useState({ email: "", name: "", licenseNumber: "" });
   const authFetch = useAuthFetch();
+  const failure = async (res: Response, fallback: string) =>
+    new Error((await res.json().catch(() => null))?.error || fallback);
 
   useEffect(() => {
     const fetchData = async () => {
@@ -88,17 +92,31 @@ export default function AdminDashboardPage() {
   const reassignCheck = async (id: string) => {
     try {
       const res = await authFetch(`/api/admin/checks/${id}/reassign`, { method: "POST" });
-      if (!res.ok) throw new Error("Шилжүүлэхэд алдаа гарлаа");
+      if (!res.ok) throw await failure(res, "Шилжүүлэхэд алдаа гарлаа");
       window.location.reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Алдаа гарлаа");
     }
   };
 
-  const verifyLawyer = async (id: string, action: "verify" | "reject") => {
+  const addLawyer = async () => {
+    try {
+      const res = await authFetch("/api/admin/lawyers", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(newLawyer),
+      });
+      if (!res.ok) throw await failure(res, "Хуульч нэмэхэд алдаа гарлаа");
+      window.location.reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Алдаа гарлаа");
+    }
+  };
+
+  const verifyLawyer = async (id: string, action: "verify" | "reject" | "suspend") => {
     try {
       const res = await authFetch(`/api/admin/lawyers/${id}/${action}`, { method: "POST" });
-      if (!res.ok) throw new Error(action === "verify" ? "Баталгаажуулахад алдаа гарлаа" : "Буцаахад алдаа гарлаа");
+      if (!res.ok) throw await failure(res, action === "verify" ? "Баталгаажуулахад алдаа гарлаа" : "Буцаахад алдаа гарлаа");
       window.location.reload();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Алдаа гарлаа");
@@ -199,15 +217,11 @@ export default function AdminDashboardPage() {
                           <div className="flex items-center justify-between">
                             <div className="flex-1 min-w-0">
                               <div className="flex items-center gap-2 mb-1">
-                                <span className={`px-2 py-0.5 text-xs font-medium rounded ${check.package === "urgent" ? "bg-red-100 text-red-800" : "bg-blue-100 text-blue-800"}`}>
-                                  {check.package === "urgent" ? "Яаралтай" : "Стандарт"}
-                                </span>
                                 <span className="px-2 py-0.5 text-xs font-medium rounded bg-gray-100 text-gray-700">
                                   {check.type === "rental" ? "Түрээс" : "Хөдөлмөр"}
                                 </span>
-                                <span className="text-xs text-gray-500">{check.pages} хуудас</span>
                                 {check.lawyerId && (
-                                  <span className="px-2 py-0.5 text-xs font-medium rounded bg-green-100 text-green-800">Авагдсан</span>
+                                  <span className="px-2 py-0.5 text-xs font-medium rounded bg-green-100 text-green-800">Хянаж байна: {check.lawyerName ?? "—"}</span>
                                 )}
                               </div>
                               <p className="font-mono text-sm text-gray-500">ID: {check.id.slice(0, 8)}</p>
@@ -216,12 +230,12 @@ export default function AdminDashboardPage() {
                               <span className={`text-sm font-medium ${timeRemain.expired ? "text-red-600" : "text-gray-900"}`}>
                                 SLA: {timeRemain.text}
                               </span>
-                              {!check.lawyerId && !timeRemain.expired && (
+                              {check.lawyerId && (
                                 <button
                                   onClick={() => reassignCheck(check.id)}
                                   className="px-3 py-1.5 bg-cobalt-500 text-white rounded font-medium text-xs touch-target hover:bg-blue-600"
                                 >
-                                  Дахин тараах
+                                  Дараалалд буцаах
                                 </button>
                               )}
                               {timeRemain.expired && (
@@ -327,6 +341,19 @@ export default function AdminDashboardPage() {
                 </div>
               )}
             </div>
+            <div className="p-6 border-b border-gray-200 grid sm:grid-cols-[1fr_1fr_1fr_auto] gap-3 items-end">
+              <label className="text-sm text-gray-700">Имэйл
+                <input value={newLawyer.email} onChange={(e) => setNewLawyer({ ...newLawyer, email: e.target.value })} type="email" className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg" />
+              </label>
+              <label className="text-sm text-gray-700">Овог нэр
+                <input value={newLawyer.name} onChange={(e) => setNewLawyer({ ...newLawyer, name: e.target.value })} className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg" />
+              </label>
+              <label className="text-sm text-gray-700">Үнэмлэхийн дугаар
+                <input value={newLawyer.licenseNumber} onChange={(e) => setNewLawyer({ ...newLawyer, licenseNumber: e.target.value })} className="mt-1 w-full px-3 py-2 border border-gray-300 rounded-lg" />
+              </label>
+              <button onClick={addLawyer} className="px-4 py-2 bg-cobalt-500 text-white rounded-lg font-medium touch-target hover:bg-blue-600">Хуульч нэмэх</button>
+              <p className="sm:col-span-4 text-xs text-gray-500">Хуульч эхлээд /me хуудсаар нэг удаа нэвтэрсэн байх ёстой. Нэмсний дараа баталгаажуулж, хуульч дахин нэвтэрнэ.</p>
+            </div>
             <div className="divide-y divide-gray-200">
               {lawyers.map((lawyer) => (
                 <div key={lawyer.id} className="p-6 flex items-center justify-between">
@@ -337,21 +364,29 @@ export default function AdminDashboardPage() {
                         № {lawyer.licenseNumber}
                       </span>
                       <span className={`px-2 py-0.5 text-xs font-medium rounded ${
-                        lawyer.verified ? "bg-green-100 text-green-800" : "bg-yellow-100 text-yellow-800"
+                        lawyer.suspended ? "bg-red-100 text-red-800" : lawyer.verified ? "bg-green-100 text-green-800" : "bg-yellow-100 text-yellow-800"
                       }`}>
-                        {lawyer.verified ? "Баталгаажагдсан" : "Хүлээж байна"}
+                        {lawyer.suspended ? "Түдгэлзүүлсэн" : lawyer.verified ? "Баталгаажагдсан" : "Хүлээж байна"}
                       </span>
                       <span className="px-2 py-0.5 text-xs font-medium rounded bg-blue-100 text-blue-800">
                         Идэвхтэй: {lawyer.activeChecks}
                       </span>
                     </div>
                     <div className="flex items-center gap-4 text-sm text-gray-600">
-                      <span>Нийт орлого: <span className="font-medium text-gray-900">{lawyer.totalEarnings.toLocaleString()} ₮</span></span>
-                      <span>Дүн: <span className="font-medium text-gray-900">{lawyer.avgRating.toFixed(1)}</span></span>
+                      <span>{lawyer.email}</span>
+                      <span>Баталсан тайлан: <span className="font-medium text-gray-900">{lawyer.approvedChecks}</span></span>
                     </div>
                   </div>
                   <div className="flex gap-2">
-                    {!lawyer.verified && (
+                    {lawyer.verified && !lawyer.suspended && (
+                      <button
+                        onClick={() => verifyLawyer(lawyer.id, "suspend")}
+                        className="px-4 py-2 border border-red-300 text-red-600 rounded-lg font-medium touch-target hover:bg-red-50"
+                      >
+                        Түдгэлзүүлэх
+                      </button>
+                    )}
+                    {(!lawyer.verified || lawyer.suspended) && (
                       <>
                         <button
                           onClick={() => verifyLawyer(lawyer.id, "verify")}

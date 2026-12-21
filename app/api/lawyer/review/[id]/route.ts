@@ -1,40 +1,35 @@
 import { requireUser } from "@/lib/auth";
-import { NextResponse } from "next/server";
-import { store, getCheck, getFindings, getText, recalcOverallRisk } from "@/lib/store";
+import { dbErrorResponse, isUuid, jsonResponse, userDb } from "@/lib/db";
+import { FINDING_COLUMNS, overallRisk, toLawyerFinding, type FindingRow } from "@/lib/review";
 
-export async function GET(
-  req: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
+export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const auth = await requireUser(req, ["lawyer", "admin"]);
   if (!auth.ok) return auth.response;
   const { id } = await params;
-  const check = getCheck(id);
-
-  if (!check) {
-    return NextResponse.json({ error: "Шалгалт олдсонгүй" }, { status: 404 });
-  }
-
-  const findings = getFindings(id);
-  const text = getText(id);
-  const risk = recalcOverallRisk(id);
-
-  return NextResponse.json({
-    id: check.id,
-    type: check.type,
-    maskedText: text?.maskedText ?? "",
-    findings: findings.map((f) => ({
-      id: f.id,
-      clauseQuote: f.clauseQuote,
-      risk: f.risk,
-      explanation: f.explanation,
-      lawArticleId: f.lawArticleId,
-      suggestion: f.suggestion,
-      source: f.source,
-      status: f.status,
-      lawyerNote: f.lawyerNote,
-    })),
-    overallRisk: risk,
-    slaDueAt: check.slaDueAt,
+  if (!isUuid(id)) return jsonResponse({ error: "Шалгалт олдсонгүй" }, 404);
+  const db = userDb(auth.token);
+  const [report, findings] = await Promise.all([
+    db.from("lease_ai_reports")
+      .select("id,contract_type,question,summary,contract_text,review_status,sla_due_at,lawyer_id,lawyer_note")
+      .eq("id", id).not("review_status", "is", null).maybeSingle(),
+    db.from("lease_ai_findings").select(FINDING_COLUMNS).eq("report_id", id).order("position"),
+  ]);
+  if (report.error) return dbErrorResponse(report.error);
+  if (findings.error) return dbErrorResponse(findings.error);
+  if (!report.data) return jsonResponse({ error: "Шалгалт олдсонгүй" }, 404);
+  const rows = (findings.data ?? []) as FindingRow[];
+  const r = report.data;
+  return jsonResponse({
+    id: r.id,
+    type: r.contract_type,
+    question: r.question,
+    summary: r.summary,
+    maskedText: r.contract_text ?? "",
+    status: r.review_status,
+    claimedByMe: r.review_status === "in_review" && r.lawyer_id === auth.user.id,
+    lawyerNote: r.lawyer_note,
+    findings: rows.map(toLawyerFinding),
+    overallRisk: overallRisk(rows),
+    slaDueAt: r.sla_due_at,
   });
 }

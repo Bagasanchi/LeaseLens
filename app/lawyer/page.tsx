@@ -7,10 +7,9 @@ import Link from "next/link";
 type QueuedCheck = {
   id: string;
   type: "rental" | "labor";
-  package: "standard" | "urgent";
   slaDueAt: string;
   createdAt: string;
-  pages: number;
+  claimedByMe: boolean;
 };
 
 export default function LawyerQueuePage() {
@@ -18,7 +17,6 @@ export default function LawyerQueuePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const authFetch = useAuthFetch();
-  const [earningsToday, setEarningsToday] = useState(0);
   const [activeCount, setActiveCount] = useState(0);
 
   useEffect(() => {
@@ -28,7 +26,6 @@ export default function LawyerQueuePage() {
         if (!res.ok) throw new Error(accessMessage(res.status) || "Дараалал авахад алдаа гарлаа");
         const data = await res.json();
         setQueue(data.queue || []);
-        setEarningsToday(data.earningsToday || 0);
         setActiveCount(data.activeCount || 0);
       } catch (err) {
         setError(err instanceof Error ? err.message : "Алдаа гарлаа");
@@ -44,7 +41,10 @@ export default function LawyerQueuePage() {
   const claimCheck = async (id: string) => {
     try {
       const res = await authFetch(`/api/lawyer/checks/${id}/claim`, { method: "POST" });
-      if (!res.ok) throw new Error("Гэрээ авахад алдаа гарлаа");
+      if (!res.ok) {
+        const body = await res.json().catch(() => null);
+        throw new Error(res.status === 409 ? "Өөр хуульч энэ гэрээг авсан байна" : body?.error || "Гэрээ авахад алдаа гарлаа");
+      }
       window.location.href = `/lawyer/review/${id}`;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Алдаа гарлаа");
@@ -92,7 +92,6 @@ export default function LawyerQueuePage() {
           <div className={`px-3 py-1 rounded-full text-sm font-medium ${isBusinessHours() ? "bg-green-100 text-green-800" : "bg-gray-100 text-gray-600"}`}>
             {isBusinessHours() ? "Ажлын цаг" : "Ажлын цагт биш"}
           </div>
-          <span className="text-sm text-gray-500">Өнөөдрийн орлого: {earningsToday.toLocaleString()} ₮</span>
         </div>
       </header>
 
@@ -102,7 +101,7 @@ export default function LawyerQueuePage() {
         <div className="grid md:grid-cols-3 gap-6 mb-6">
           <div className="bg-white rounded-xl border border-gray-200 p-6 md:col-span-2">
             <div className="flex items-center justify-between mb-4">
-              <h2 className="font-semibold text-lg text-gray-900">Хүлээж буй гэрээнүүд</h2>
+              <h2 className="font-semibold text-lg text-gray-900">Хянах гэрээнүүд</h2>
               <span className="px-2 py-1 text-xs bg-cobalt-100 text-cobalt-700 rounded-full">{queue.length} гэрээ</span>
             </div>
             {queue.length === 0 ? (
@@ -121,13 +120,12 @@ export default function LawyerQueuePage() {
                       <div className="flex items-center justify-between">
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 mb-1">
-                            <span className={`px-2 py-0.5 text-xs font-medium rounded ${check.package === "urgent" ? "bg-red-100 text-red-800" : "bg-blue-100 text-blue-800"}`}>
-                              {check.package === "urgent" ? "Яаралтай" : "Стандарт"}
-                            </span>
+                            {check.claimedByMe && (
+                              <span className="px-2 py-0.5 text-xs font-medium rounded bg-green-100 text-green-800">Миний хянаж буй</span>
+                            )}
                             <span className="px-2 py-0.5 text-xs font-medium rounded bg-gray-100 text-gray-700">
                               {check.type === "rental" ? "Түрээс" : "Хөдөлмөр"}
                             </span>
-                            <span className="text-xs text-gray-500">{check.pages} хуудас</span>
                           </div>
                           <p className="font-mono text-sm text-gray-500">ID: {check.id.slice(0, 8)}</p>
                         </div>
@@ -135,13 +133,21 @@ export default function LawyerQueuePage() {
                           <span className={`text-sm font-medium ${timeRemain.expired ? "text-red-600" : "text-gray-900"}`}>
                             {timeRemain.text}
                           </span>
-                          <button
-                            onClick={() => claimCheck(check.id)}
-                            disabled={timeRemain.expired}
-                            className="px-4 py-2 bg-cobalt-500 text-white rounded-lg font-medium text-sm touch-target hover:bg-blue-600 disabled:opacity-50 disabled:cursor-not-allowed"
-                          >
-                            Авах
-                          </button>
+                          {check.claimedByMe ? (
+                            <Link
+                              href={`/lawyer/review/${check.id}`}
+                              className="px-4 py-2 bg-green-600 text-white rounded-lg font-medium text-sm touch-target hover:bg-green-700"
+                            >
+                              Үргэлжлүүлэх
+                            </Link>
+                          ) : (
+                            <button
+                              onClick={() => claimCheck(check.id)}
+                              className="px-4 py-2 bg-cobalt-500 text-white rounded-lg font-medium text-sm touch-target hover:bg-blue-600"
+                            >
+                              Авах
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
@@ -159,17 +165,12 @@ export default function LawyerQueuePage() {
                 <p className="font-bold text-2xl text-cobalt-800">{queue.filter((c) => !getTimeRemaining(c.slaDueAt).expired).length} / {queue.length}</p>
                 <p className="text-xs text-cobalt-600 mt-1">Цагын дотор баталгаажуулах</p>
               </div>
-              <div className="p-4 bg-green-50 rounded-lg border border-green-200">
-                <p className="text-sm text-green-700 mb-1">Өнөөдрийн орлого</p>
-                <p className="font-bold text-2xl text-green-800">{earningsToday.toLocaleString()} ₮</p>
-              </div>
               <div className="p-4 bg-blue-50 rounded-lg border border-blue-200">
                 <p className="text-sm text-blue-700 mb-1">Идэвхтэй гэрээнүүд</p>
                 <p className="font-bold text-2xl text-blue-800">{activeCount}</p>
               </div>
               <div className="pt-4 border-t border-gray-200 space-y-2 text-sm text-gray-600">
-                <p>Стандарт: 4 цаг (Ажлын цаг)</p>
-                <p>Яаралтай: 1 цаг (Ажлын цаг)</p>
+                <p>Хугацаа: гэрээ ирснээс хойш 24 цаг</p>
                 <p className="text-cobalt-600 font-medium">Ажлын цаг: Д-Л 9:00-21:00, Бя 10:00-18:00</p>
               </div>
             </div>

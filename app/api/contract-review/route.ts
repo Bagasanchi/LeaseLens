@@ -1,12 +1,21 @@
 import { requireUser } from "@/lib/auth";
 import { claimContractReview } from "@/lib/rate-limit";
+import { serverDb } from "@/lib/db";
+import { maskPII } from "@/lib/mask";
 
 export async function POST(req: Request) {
   // Only signed-in users can run reviews: each one is paid for with the server's Gemini key.
   const auth = await requireUser(req);
   if (!auth.ok) return auth.response;
-  const {text, type, question, consent, language} = await req.json().catch(() => ({}));
-  if (!consent || typeof text !== "string" || text.trim().length < 30 || text.length > 80000 || typeof question !== "string" || question.length > 500)
+  const {text: rawText, type, question: rawQuestion, consent, language} = await req.json().catch(() => ({}));
+  if (!consent || typeof rawText !== "string" || rawText.trim().length < 30 || rawText.length > 80000 || typeof rawQuestion !== "string" || rawQuestion.length > 500 || (type !== "rental" && type !== "labor"))
+    return Response.json({error:"Check the text length and confirm consent."},{status:400});
+  // Mask again here: the citizen can edit the text box, and this text is stored for lawyer review.
+  // Masking is idempotent, so already-masked text is unchanged.
+  const text = maskPII(rawText).maskedText;
+  const question = maskPII(rawQuestion).maskedText;
+  // Masks can be a little longer than what they hide; keep within the stored limits.
+  if (text.length > 80000 || question.length > 500)
     return Response.json({error:"Check the text length and confirm consent."},{status:400});
   const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
   if (!key) return Response.json({error:"Gemini is not configured on this server."},{status:503});
@@ -44,7 +53,22 @@ export async function POST(req: Request) {
     const report = JSON.parse(candidate.content.parts.filter((p:{thought?:boolean})=>!p.thought).map((p:{text?:string})=>p.text || "").join(""));
     if(typeof report.summary !== "string" || !report.summary.trim() || !Array.isArray(report.findings) ||
        !report.findings.every((f:Record<string,string>)=>f && typeof f.quote==="string" && f.quote.trim() && ["payment","deposit","termination","obligations","working_conditions","liability","other"].includes(f.topic) && text.includes(f.quote) && ["high","mid","low"].includes(f.risk) && typeof f.explanation==="string" && typeof f.suggestion==="string")) throw new Error();
-    return Response.json(report);
+    const clean = {summary: report.summary, findings: report.findings.map((f:Record<string,string>)=>({quote:f.quote,topic:f.topic,risk:f.risk,explanation:f.explanation,suggestion:f.suggestion}))};
+    // Save on the server, so only checked AI output reaches the lawyer queue.
+    const id = crypto.randomUUID();
+    let saved = false;
+    const db = serverDb();
+    if (db) {
+      const {error} = await db.rpc("record_ai_review", {
+        owner: auth.user.id, review_id: id, kind: type, lang: language === "en" ? "en" : "mn",
+        asked: question, contract: text, report: clean,
+      });
+      saved = !error;
+      if (error) console.error("record_ai_review failed", error.code, error.message);
+    } else {
+      console.error("record_ai_review skipped: SUPABASE_SECRET_KEY is not set");
+    }
+    return Response.json({...clean, id, saved});
   } catch {
     return Response.json({error:"AI review unavailable or quotations could not be verified. Retry."},{status:502});
   }

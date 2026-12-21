@@ -1,86 +1,63 @@
 import { requireUser } from "@/lib/auth";
-import { NextResponse } from "next/server";
+import { dbErrorResponse, jsonResponse, userDb } from "@/lib/db";
+// Pricing and the law library are still demo data until payments are built.
 import { store } from "@/lib/store";
 
-function isBusinessHours(date: Date) {
-  const day = date.getDay();
-  const hour = date.getHours();
-  if (day === 0) return false;
-  if (day === 6) return hour >= 10 && hour < 18;
-  return hour >= 9 && hour < 21;
-}
-
-function businessHoursDiff(start: Date, end: Date): number {
-  let hours = 0;
-  const current = new Date(start);
-  while (current < end) {
-    if (isBusinessHours(current)) hours++;
-    current.setHours(current.getHours() + 1);
-  }
-  return hours;
-}
+type Overdue = { sla_due_at: string; review_status: string; lease_lawyers: { full_name: string } | null };
+type LawyerRow = { verified: boolean; suspended: boolean };
 
 export async function GET(req: Request) {
   const auth = await requireUser(req, ["admin"]);
   if (!auth.ok) return auth.response;
+  const db = userDb(auth.token);
   const now = new Date();
-  const checks = store.checks;
+  const reports = () => db.from("lease_ai_reports").select("id", { count: "exact", head: true });
+  const aiInApproved = () => db.from("lease_ai_findings")
+    .select("position,lease_ai_reports!inner(review_status)", { count: "exact", head: true })
+    .eq("source", "ai").eq("lease_ai_reports.review_status", "approved");
 
-  // Queue load
-  const waiting = checks.filter(
-    (c) => c.status === "ai_processing" || c.status === "ai_ready"
-  ).length;
-  const inProgress = checks.filter((c) => c.status === "in_review").length;
-  const overdue = checks.filter(
-    (c) => c.slaDueAt && new Date(c.slaDueAt) < now && c.status !== "delivered"
-  ).length;
-
-  // SLA breaches
-  const slaBreachesAll = checks.filter(
-    (c) => c.slaDueAt && new Date(c.slaDueAt) < now && c.status !== "delivered"
-  );
-  const totalBreaches = slaBreachesAll.length;
-  const last24h = slaBreachesAll.filter(
-    (c) => new Date(c.slaDueAt ?? 0) > new Date(now.getTime() - 24 * 3600_000)
-  ).length;
-
-  const byLawyer: Record<string, number> = {};
-  for (const c of slaBreachesAll) {
-    if (c.lawyerId) byLawyer[c.lawyerId] = (byLawyer[c.lawyerId] ?? 0) + 1;
+  const [waiting, inProgress, overdue, lawyers, aiTotal, aiChanged] = await Promise.all([
+    reports().eq("review_status", "queued"),
+    reports().eq("review_status", "in_review"),
+    db.from("lease_ai_reports").select("sla_due_at,review_status,lease_lawyers(full_name)")
+      .in("review_status", ["queued", "in_review"]).lt("sla_due_at", now.toISOString()).limit(1000),
+    db.rpc("admin_list_lawyers"),
+    aiInApproved(),
+    // Edited or rejected by the lawyer: the AI got it wrong or incomplete.
+    aiInApproved().in("review_state", ["edited", "rejected"]),
+  ]);
+  for (const r of [waiting, inProgress, overdue, lawyers, aiTotal, aiChanged]) {
+    if (r.error) return dbErrorResponse(r.error);
   }
 
-  // Verification
-  const verification = {
-    pending: store.lawyers.filter((l) => !l.verified && l.status === "active").length,
-    verified: store.lawyers.filter((l) => l.verified).length,
-    rejected: store.lawyers.filter((l) => l.status === "suspended").length,
-  };
+  const late = (overdue.data ?? []) as unknown as Overdue[];
+  const dayAgo = now.getTime() - 24 * 3600_000;
+  const byLawyer: Record<string, number> = {};
+  for (const r of late) {
+    const name = r.lease_lawyers?.full_name;
+    if (name) byLawyer[name] = (byLawyer[name] ?? 0) + 1;
+  }
+  const lawyerRows = (lawyers.data ?? []) as LawyerRow[];
+  const total = aiTotal.count ?? 0, changed = aiChanged.count ?? 0;
 
-  // Library
-  const library = {
-    laws: new Set(store.laws.map((l) => l.code)).size,
-    articles: store.laws.length,
-    lastUpdated: store.laws.reduce(
-      (latest, l) => (new Date(l.updatedAt) > new Date(latest) ? l.updatedAt : latest),
-      new Date(0).toISOString()
-    ),
-  };
-
-  // Pricing
-  const pricing = store.pricing;
-
-  // AI edit rate
-  const allFindings = store.findings;
-  const totalFindings = allFindings.filter((f) => f.source === "ai").length;
-  const editedFindings = allFindings.filter((f) => f.source === "ai" && f.status === "edited").length;
-  const aiEditRate = totalFindings > 0 ? (editedFindings / totalFindings) * 100 : 0;
-
-  return NextResponse.json({
-    queueLoad: { waiting, inProgress, overdue },
-    slaBreaches: { total: totalBreaches, last24h, byLawyer },
-    verification,
-    library,
-    pricing,
-    aiEditRate: { total: totalFindings, edited: editedFindings, rate: aiEditRate },
+  return jsonResponse({
+    queueLoad: { waiting: waiting.count ?? 0, inProgress: inProgress.count ?? 0, overdue: late.length },
+    slaBreaches: {
+      total: late.length,
+      last24h: late.filter((r) => new Date(r.sla_due_at).getTime() > dayAgo).length,
+      byLawyer,
+    },
+    verification: {
+      pending: lawyerRows.filter((l) => !l.verified && !l.suspended).length,
+      verified: lawyerRows.filter((l) => l.verified && !l.suspended).length,
+      rejected: lawyerRows.filter((l) => l.suspended).length,
+    },
+    library: {
+      laws: new Set(store.laws.map((l) => l.code)).size,
+      articles: store.laws.length,
+      lastUpdated: store.laws.reduce((latest, l) => (l.updatedAt > latest ? l.updatedAt : latest), new Date(0).toISOString()),
+    },
+    pricing: store.pricing,
+    aiEditRate: { total, edited: changed, rate: total > 0 ? (changed / total) * 100 : 0 },
   });
 }

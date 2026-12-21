@@ -20,6 +20,10 @@ type Finding = {
 type ReviewData = {
   id: string;
   type: "rental" | "labor";
+  question: string;
+  summary: string;
+  status: "queued" | "in_review" | "approved";
+  claimedByMe: boolean;
   maskedText: string;
   findings: Finding[];
   overallRisk: "high" | "mid" | "low";
@@ -69,7 +73,7 @@ export default function LawyerReviewPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ action, ...updatedFinding }),
       });
-      if (!res.ok) throw new Error("Дүгнэлт шинэчлэхэд алдаа гарлаа");
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || "Дүгнэлт шинэчлэхэд алдаа гарлаа");
       const updated = await res.json();
       setData((prev) =>
         prev
@@ -98,7 +102,7 @@ export default function LawyerReviewPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(newFinding),
       });
-      if (!res.ok) throw new Error("Шинэ дүгнэлт нэмэхэд алдаа гарлаа");
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || "Шинэ дүгнэлт нэмэхэд алдаа гарлаа");
       const finding = await res.json();
       setData((prev) =>
         prev ? { ...prev, findings: [...prev.findings, finding] } : null
@@ -124,12 +128,22 @@ export default function LawyerReviewPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ generalNote, overallRisk: data.overallRisk }),
       });
-      if (!res.ok) throw new Error("Баталж илгээхэд алдаа гарлаа");
+      if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || "Баталж илгээхэд алдаа гарлаа");
       window.location.href = "/lawyer";
     } catch (err) {
       setError(err instanceof Error ? err.message : "Алдаа гарлаа");
     } finally {
       setSubmitting(false);
+    }
+  };
+
+  const claim = async () => {
+    try {
+      const res = await authFetch(`/api/lawyer/checks/${id}/claim`, { method: "POST" });
+      if (!res.ok) throw new Error(res.status === 409 ? "Өөр хуульч энэ гэрээг авсан байна" : (await res.json().catch(() => null))?.error || "Гэрээ авахад алдаа гарлаа");
+      window.location.reload();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Алдаа гарлаа");
     }
   };
 
@@ -198,6 +212,20 @@ export default function LawyerReviewPage() {
 
       <div className="max-w-7xl mx-auto">
         {error && <div className="mb-4 p-3 bg-red-50 text-red-600 text-sm rounded-lg">{error}</div>}
+
+        {!data.claimedByMe && (
+          <div className="mb-4 p-4 bg-yellow-50 border border-yellow-200 rounded-lg text-sm text-yellow-900 flex items-center justify-between gap-4">
+            <span>{data.status === "queued" ? "Энэ гэрээг хянахын тулд эхлээд авна уу." : data.status === "approved" ? "Энэ тайлан батлагдсан. Өөрчлөх боломжгүй." : "Энэ гэрээг өөр хуульч хянаж байна."}</span>
+            {data.status === "queued" && (
+              <button onClick={claim} className="px-4 py-2 bg-cobalt-500 text-white rounded-lg font-medium touch-target hover:bg-blue-600">Авах</button>
+            )}
+          </div>
+        )}
+
+        <div className="mb-4 bg-white rounded-xl border border-gray-200 p-4 space-y-2 text-sm text-gray-800">
+          <p><span className="font-semibold">Иргэний асуулт:</span> {data.question || "—"}</p>
+          <p><span className="font-semibold">AI-ийн товч дүгнэлт:</span> {data.summary}</p>
+        </div>
 
         <div className="grid lg:grid-cols-[1fr_1fr] gap-4">
           {/* Left: Masked Text */}

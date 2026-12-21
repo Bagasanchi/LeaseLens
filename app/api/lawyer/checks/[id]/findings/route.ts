@@ -1,43 +1,33 @@
 import { requireUser } from "@/lib/auth";
-import { NextResponse } from "next/server";
-import { store, getCheck, nextId, addAudit } from "@/lib/store";
+import { dbErrorResponse, isUuid, jsonResponse, userDb } from "@/lib/db";
+import { FINDING_COLUMNS, isRisk, readJson, text, toLawyerFinding, tooLong, type FindingRow } from "@/lib/review";
 
-export async function POST(
-  req: Request,
-  { params }: { params: Promise<{ id: string }> }
-) {
-  const auth = await requireUser(req, ["lawyer", "admin"]);
+// A lawyer adds their own finding. The quote must appear word for word in the contract.
+export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
+  const auth = await requireUser(req, ["lawyer"]);
   if (!auth.ok) return auth.response;
   const { id } = await params;
-  const check = getCheck(id);
+  if (!isUuid(id)) return jsonResponse({ error: "Шалгалт олдсонгүй" }, 404);
+  const body = await readJson(req);
+  const quote = text(body.clauseQuote, 5000), explanation = text(body.explanation, 5000);
+  const suggestion = text(body.suggestion, 5000), law = text(body.lawArticleId, 200);
+  if (quote === null || explanation === null || suggestion === null || law === null) return tooLong();
+  if (!quote.trim() || !explanation.trim()) return jsonResponse({ error: "Заалт ба тайлбар шаардлагатай" }, 400);
+  const risk = body.risk ?? "mid";
+  if (!isRisk(risk)) return jsonResponse({ error: "Эрсдэлийн түвшин буруу" }, 400);
 
-  if (!check) {
-    return NextResponse.json({ error: "Шалгалт олдсонгүй" }, { status: 404 });
+  const db = userDb(auth.token);
+  // Quotes are matched exactly; only trim the ends a copy-paste may add.
+  const { data: position, error } = await db.rpc("add_lawyer_finding", {
+    report: id, quote: quote.trim(), new_risk: risk, new_explanation: explanation, new_suggestion: suggestion, law,
+  });
+  if (error) {
+    if (error.code === "22023" && /quote/i.test(error.message)) {
+      return jsonResponse({ error: "Ишлэл гэрээний текстэд яг ийм хэлбэрээр байх ёстой. Гэрээнээс хуулж тавина уу." }, 400);
+    }
+    return dbErrorResponse(error);
   }
-
-  const body = await req.json();
-  const { clauseQuote, risk, explanation, lawArticleId, suggestion } = body;
-
-  if (!clauseQuote?.trim() || !explanation?.trim()) {
-    return NextResponse.json({ error: "Заалт ба тайлбар шаардлагатай" }, { status: 400 });
-  }
-
-  const finding = {
-    id: nextId("fnd"),
-    checkId: id,
-    clauseQuote: clauseQuote.trim(),
-    risk: risk ?? "mid",
-    explanation: explanation.trim(),
-    lawArticleId: lawArticleId ?? "",
-    suggestion: suggestion ?? "",
-    source: "lawyer" as const,
-    status: "pending" as const,
-    lawyerNote: undefined,
-    createdAt: new Date().toISOString(),
-  };
-
-  store.findings.push(finding);
-  addAudit("law_001", "lawyer", "finding_added", "finding", finding.id);
-
-  return NextResponse.json(finding, { status: 201 });
+  const saved = await db.from("lease_ai_findings").select(FINDING_COLUMNS).eq("report_id", id).eq("position", position).single();
+  if (saved.error) return dbErrorResponse(saved.error);
+  return jsonResponse(toLawyerFinding(saved.data as FindingRow), 201);
 }

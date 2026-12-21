@@ -69,7 +69,7 @@
     };
   }
   async function list(kind, owner, version) {
-    const purchases = kind === 'lease_purchases';
+    const purchases = kind === 'hudaldan_avalt';
     const date = purchases ? 'purchased_at' : 'created_at';
     const section = document.createElement('section');
     content.append(section);
@@ -136,11 +136,11 @@
         button(content, text('Save to my account', 'Бүртгэлдээ хадгалах'), async () => {
           const draft = Object.fromEntries(['promise','lease','revised'].map(k => [k,el(k).value]));
           if (!draft.promise.trim() || !draft.lease.trim()) { status.textContent = text('Enter your promise and lease first.', 'Эхлээд амлалт болон гэрээг оруулна уу.'); return; }
-          result(await cloud.from('lease_comparisons').insert(draft));
+          result(await cloud.from('geree_haritsuulalt').insert(draft));
           saving = false; await render(); status.textContent = text('Comparison saved.', 'Харьцуулалтыг хадгаллаа.');
         });
       } else {
-        await Promise.all([list('lease_comparisons',session.user.id,version), list('lease_purchases',session.user.id,version)]);
+        await Promise.all([list('geree_haritsuulalt',session.user.id,version), list('hudaldan_avalt',session.user.id,version)]);
       }
       if (version === revision) button(content, text('Sign out', 'Гарах'), async () => { result(await cloud.auth.signOut({scope:'local'})); await render(); });
     } catch {

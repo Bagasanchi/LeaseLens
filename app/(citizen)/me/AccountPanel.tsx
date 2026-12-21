@@ -166,14 +166,14 @@ function Library({client,userId}:{client:SupabaseClient;userId:string}){
   const prefix="leaselens.trial-purchase.";
   useEffect(()=>{let active=true;
     setTrials(Object.keys(localStorage).filter(k=>k.startsWith(prefix)).map(k=>JSON.parse(localStorage.getItem(k)!)).reverse());
-    Promise.all([client.from("lease_comparisons").select("id,title,promise,lease,revised").eq("user_id",userId).order("created_at",{ascending:false}),client.from("lease_purchases").select("id,title,amount_mnt,file_path").eq("user_id",userId).order("purchased_at",{ascending:false})]).then(([c,p])=>{
+    Promise.all([client.from("geree_haritsuulalt").select("id,title,promise,lease,revised").eq("user_id",userId).order("created_at",{ascending:false}),client.from("hudaldan_avalt").select("id,title,amount_mnt,file_path").eq("user_id",userId).order("purchased_at",{ascending:false})]).then(([c,p])=>{
       if(!active)return;
       if(c.error||p.error)setMessage(c.error?.message||p.error?.message||"");
       setComparisons(c.data||[]);setPurchases(p.data||[]);
     });return ()=>{active=false};
   },[client,userId]);
   return <section className="space-y-4 border rounded-xl p-5"><h2>{t("Миний сан","My library")}</h2>
-    {comparisons.map(c=><details key={c.id}><summary>{c.title}</summary><p>{c.promise}</p><p>{c.lease}</p><p>{c.revised}</p><button onClick={async()=>{if(!confirm(t("Харьцуулалтыг устгах уу?","Delete this comparison?")))return;const {error}=await client.from("lease_comparisons").delete().eq("id",c.id).eq("user_id",userId);if(error)setMessage(error.message);else setComparisons(rows=>rows.filter(x=>x.id!==c.id))}}>{t("Устгах","Delete")}</button></details>)}
+    {comparisons.map(c=><details key={c.id}><summary>{c.title}</summary><p>{c.promise}</p><p>{c.lease}</p><p>{c.revised}</p><button onClick={async()=>{if(!confirm(t("Харьцуулалтыг устгах уу?","Delete this comparison?")))return;const {error}=await client.from("geree_haritsuulalt").delete().eq("id",c.id).eq("user_id",userId);if(error)setMessage(error.message);else setComparisons(rows=>rows.filter(x=>x.id!==c.id))}}>{t("Устгах","Delete")}</button></details>)}
     <h3>{t("Худалдан авалт","Purchases")}</h3>
     {purchases.map(p=><p key={p.id}>{p.title} · {p.amount_mnt} ₮ <button onClick={async()=>{const {data,error}=await client.storage.from("lease-purchases").download(p.file_path);if(error||!data){setMessage(error?.message||"Download failed");return;}const url=URL.createObjectURL(data);const a=document.createElement("a");a.href=url;a.download=p.file_path.split("/").pop()||"document";a.click();setTimeout(()=>URL.revokeObjectURL(url),10000)}}>{t("Татах","Download")}</button></p>)}
     {trials.map(p=><p key={p.id}>{t("Туршилт","Trial")} · {p.amount} ₮</p>)}

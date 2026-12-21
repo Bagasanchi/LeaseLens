@@ -14,7 +14,7 @@ function SavedFiles({ client, id, userId }: { client: SupabaseClient; id: string
   async function open() {
     setLoading(true);
     setError("");
-    const result = await client.from("contract_submissions").select("files").eq("user_id", userId).eq("id", id).single();
+    const result = await client.from("geree_oruulga").select("files").eq("user_id", userId).eq("id", id).single();
     if (result.error) setError("Файлуудыг ачаалж чадсангүй.");
     else setFiles(result.data.files);
     setLoading(false);
@@ -39,7 +39,7 @@ export default function SubmissionHistory({ client, userId }: { client: Supabase
     setLoading(true);
     setError("");
     async function load() {
-      const result = await client.from("contract_submissions")
+      const result = await client.from("geree_oruulga")
         .select("id,created_at,contract_type,file_count").eq("user_id", userId)
         .order("created_at", { ascending: false }).order("id").range(page * size, (page + 1) * size);
       if (!active) return;
@@ -53,7 +53,7 @@ export default function SubmissionHistory({ client, userId }: { client: Supabase
 
   async function remove(id: string) {
     if (!confirm("Энэ гэрээ болон хавсаргасан бүх файлыг устгах уу?")) return;
-    const result = await client.from("contract_submissions").delete().eq("user_id", userId).eq("id", id);
+    const result = await client.from("geree_oruulga").delete().eq("user_id", userId).eq("id", id);
     if (result.error) { setError("Гэрээг устгаж чадсангүй."); return; }
     if (rows.length === 1 && page > 0) setPage(page - 1);
     setRevision(n => n + 1);

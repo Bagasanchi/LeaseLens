@@ -27,7 +27,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     }
     return dbErrorResponse(error);
   }
-  const saved = await db.from("lease_ai_findings").select(FINDING_COLUMNS).eq("report_id", id).eq("position", position).single();
+  const saved = await db.from("tailan_dugnelt").select(FINDING_COLUMNS).eq("report_id", id).eq("position", position).single();
   if (saved.error) return dbErrorResponse(saved.error);
   return jsonResponse(toLawyerFinding(saved.data as FindingRow), 201);
 }

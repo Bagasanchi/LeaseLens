@@ -29,7 +29,7 @@ export async function PATCH(req: Request, { params }: { params: Promise<{ id: st
     note,
   });
   if (error) return dbErrorResponse(error);
-  const saved = await db.from("lease_ai_findings").select(FINDING_COLUMNS)
+  const saved = await db.from("tailan_dugnelt").select(FINDING_COLUMNS)
     .eq("report_id", ref.reportId).eq("position", ref.position).single();
   if (saved.error) return dbErrorResponse(saved.error);
   return jsonResponse(toLawyerFinding(saved.data as FindingRow));

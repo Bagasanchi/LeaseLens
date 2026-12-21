@@ -40,7 +40,7 @@ export async function POST(req: Request) {
     const { data, error: authError } = await db.auth.getUser(token);
     if (authError || !data.user) return unauthorized();
     const submission = await parseSubmission(req, intakeLimitMiB());
-    const { error } = await db.from("contract_submissions").insert(submission);
+    const { error } = await db.from("geree_oruulga").insert(submission);
     // The composite primary key makes a retry for this account idempotent.
     if (error && error.code !== "23505") throw error;
     return NextResponse.json({ id: submission.id }, { status: error ? 200 : 201 });

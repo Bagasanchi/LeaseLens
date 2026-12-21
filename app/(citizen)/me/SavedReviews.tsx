@@ -16,11 +16,11 @@ type Row = {
   id:string;contract_type:string;created_at:string;summary:string;
   review_status:"queued"|"in_review"|"approved"|null;
   approved_at:string|null;lawyer_note:string;reviewer_name:string|null;reviewer_license:string|null;
-  lease_ai_findings:Finding[];
+  tailan_dugnelt:Finding[];
 };
 
 const COLUMNS = "id,contract_type,created_at,summary,review_status,approved_at,lawyer_note,reviewer_name,reviewer_license,"+
-  "lease_ai_findings(position,topic,risk,quote,explanation,suggestion,source,review_state,law_reference,lawyer_note,ai_original)";
+  "tailan_dugnelt(position,topic,risk,quote,explanation,suggestion,source,review_state,law_reference,lawyer_note,ai_original)";
 
 export default function SavedReviews({client,userId}:{client:SupabaseClient;userId:string}){
   const t=useText();
@@ -30,7 +30,7 @@ export default function SavedReviews({client,userId}:{client:SupabaseClient;user
   useEffect(()=>{
     let active=true;
     setFailed(false);
-    client.from("lease_ai_reports").select(COLUMNS)
+    client.from("geree_tailan").select(COLUMNS)
       .eq("owner_id",userId).order("created_at",{ascending:false}).order("id").range(page*10,page*10+10)
       .then(({data,error})=>{if(active){setRows((data as unknown as Row[])??[]);setFailed(Boolean(error));}});
     return ()=>{active=false;};
@@ -42,7 +42,7 @@ export default function SavedReviews({client,userId}:{client:SupabaseClient;user
     {rows.slice(0,10).map(row=>{
       const approved=row.review_status==="approved";
       // Before approval, show the AI's own wording even if a lawyer has started editing.
-      const findings=row.lease_ai_findings.slice().sort((a,b)=>a.position-b.position)
+      const findings=row.tailan_dugnelt.slice().sort((a,b)=>a.position-b.position)
         .map(f=>approved||!f.ai_original?f:{...f,...f.ai_original});
       return <details key={row.id}><summary>{row.contract_type==="labor"?t("Хөдөлмөрийн гэрээ","Employment contract"):t("Түрээсийн гэрээ","Rental agreement")} · {new Date(row.created_at).toLocaleDateString()}
         {approved ? <> · <strong>{t("Хуульч баталсан","Lawyer approved")}</strong></>

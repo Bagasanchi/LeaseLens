@@ -3,7 +3,7 @@ import { dbErrorResponse, jsonResponse, userDb } from "@/lib/db";
 // Pricing and the law library are still demo data until payments are built.
 import { store } from "@/lib/store";
 
-type Overdue = { sla_due_at: string; review_status: string; lease_lawyers: { full_name: string } | null };
+type Overdue = { sla_due_at: string; review_status: string; huulchid: { full_name: string } | null };
 type LawyerRow = { verified: boolean; suspended: boolean };
 
 export async function GET(req: Request) {
@@ -11,15 +11,15 @@ export async function GET(req: Request) {
   if (!auth.ok) return auth.response;
   const db = userDb(auth.token);
   const now = new Date();
-  const reports = () => db.from("lease_ai_reports").select("id", { count: "exact", head: true });
-  const aiInApproved = () => db.from("lease_ai_findings")
-    .select("position,lease_ai_reports!inner(review_status)", { count: "exact", head: true })
-    .eq("source", "ai").eq("lease_ai_reports.review_status", "approved");
+  const reports = () => db.from("geree_tailan").select("id", { count: "exact", head: true });
+  const aiInApproved = () => db.from("tailan_dugnelt")
+    .select("position,geree_tailan!inner(review_status)", { count: "exact", head: true })
+    .eq("source", "ai").eq("geree_tailan.review_status", "approved");
 
   const [waiting, inProgress, overdue, lawyers, aiTotal, aiChanged] = await Promise.all([
     reports().eq("review_status", "queued"),
     reports().eq("review_status", "in_review"),
-    db.from("lease_ai_reports").select("sla_due_at,review_status,lease_lawyers(full_name)")
+    db.from("geree_tailan").select("sla_due_at,review_status,huulchid(full_name)")
       .in("review_status", ["queued", "in_review"]).lt("sla_due_at", now.toISOString()).limit(1000),
     db.rpc("admin_list_lawyers"),
     aiInApproved(),
@@ -34,7 +34,7 @@ export async function GET(req: Request) {
   const dayAgo = now.getTime() - 24 * 3600_000;
   const byLawyer: Record<string, number> = {};
   for (const r of late) {
-    const name = r.lease_lawyers?.full_name;
+    const name = r.huulchid?.full_name;
     if (name) byLawyer[name] = (byLawyer[name] ?? 0) + 1;
   }
   const lawyerRows = (lawyers.data ?? []) as LawyerRow[];

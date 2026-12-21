@@ -9,10 +9,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   if (!isUuid(id)) return jsonResponse({ error: "Шалгалт олдсонгүй" }, 404);
   const db = userDb(auth.token);
   const [report, findings] = await Promise.all([
-    db.from("lease_ai_reports")
+    db.from("geree_tailan")
       .select("id,contract_type,question,summary,contract_text,review_status,sla_due_at,lawyer_id,lawyer_note")
       .eq("id", id).not("review_status", "is", null).maybeSingle(),
-    db.from("lease_ai_findings").select(FINDING_COLUMNS).eq("report_id", id).order("position"),
+    db.from("tailan_dugnelt").select(FINDING_COLUMNS).eq("report_id", id).order("position"),
   ]);
   if (report.error) return dbErrorResponse(report.error);
   if (findings.error) return dbErrorResponse(findings.error);

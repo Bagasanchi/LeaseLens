@@ -9,7 +9,7 @@ export async function GET(req: Request) {
   const auth = await requireUser(req, ["lawyer", "admin"]);
   if (!auth.ok) return auth.response;
   const { data, error } = await userDb(auth.token)
-    .from("lease_ai_reports")
+    .from("geree_tailan")
     .select("id,contract_type,review_status,sla_due_at,created_at,lawyer_id")
     .in("review_status", ["queued", "in_review"])
     .order("sla_due_at", { ascending: true })

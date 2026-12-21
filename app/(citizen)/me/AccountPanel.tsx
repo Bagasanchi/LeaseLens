@@ -2,6 +2,8 @@
 import {useText} from "@/components/Preferences";
 
 import SavedReviews from "./SavedReviews";
+import SignIn from "./SignIn";
+import { NewPassword, SecuritySettings, TwoStepPrompt } from "./Security";
 import { useEffect, useState } from "react";
 import { createClient, type Session, type SupabaseClient } from "@supabase/supabase-js";
 
@@ -12,8 +14,10 @@ export default function AccountPanel({ url, publishableKey, intake }: Props) {
   const [client] = useState(() => createClient(url, publishableKey));
   const [session, setSession] = useState<Session | null>();
   const [notice, setNotice] = useState("");
-  const [address,setAddress]=useState("");
-  const [sending,setSending]=useState(false);
+  // True after opening a password reset link, until a new password is saved.
+  const [recovery, setRecovery] = useState(false);
+  // Whether this session still has to enter a two-step verification code.
+  const [needsCode, setNeedsCode] = useState<boolean>();
   useEffect(() => {
     // Supabase leaves an expired/invalid link's reason in the URL hash without reporting it.
     const reason = new URLSearchParams(location.hash.slice(1)).get("error_description");
@@ -23,15 +27,30 @@ export default function AccountPanel({ url, publishableKey, intake }: Props) {
     const { data } = client.auth.onAuthStateChange((event, current) => {
       setSession(current);
       if (event === "SIGNED_IN") setNotice("");
+      if (event === "PASSWORD_RECOVERY") setRecovery(true);
+      if (event === "SIGNED_OUT") setRecovery(false);
     });
     return () => data.subscription.unsubscribe();
   }, [client]);
+  useEffect(() => {
+    if (!session) { setNeedsCode(undefined); return; }
+    let active = true;
+    // Run outside the auth callback, which must not await other auth calls.
+    setTimeout(() => {
+      client.auth.mfa.getAuthenticatorAssuranceLevel().then(({ data }) => {
+        // If the check fails, show the account; the server still refuses staff pages without a code.
+        if (active) setNeedsCode(Boolean(data && data.nextLevel === "aal2" && data.currentLevel !== "aal2"));
+      });
+    }, 0);
+    return () => { active = false; };
+  }, [client, session]);
+  const signOut = () => { void client.auth.signOut({ scope: "local" }); };
 
   if (session === undefined) return <p role="status">{t("Бүртгэл ачаалж байна…","Loading account…")}</p>;
-  if (!session) return <section className="space-y-4">
-    <p role="status">{notice || t("Имэйлээр нэвтэрнэ үү. Бүртгэлгүй бол анх нэвтрэхэд бүртгэл автоматаар үүснэ.","Sign in by email. If you have no account yet, one is created the first time you sign in.")}</p>
-    <form onSubmit={async e=>{e.preventDefault(); if(sending)return; setSending(true); try{const {error}=await client.auth.signInWithOtp({email:address.trim(),options:{emailRedirectTo:location.origin+"/me"}});setNotice(error?error.message:t("Нэвтрэх холбоосыг имэйлээр илгээлээ.","Check your email for the sign-in link."))}catch{setNotice(t("Холбогдож чадсангүй. Дахин оролдоно уу.","Could not connect. Try again."))}finally{setSending(false)}}}><label>Email <input required type="email" value={address} onChange={e=>setAddress(e.target.value)} /></label><button disabled={sending} className="ml-3 underline disabled:opacity-50">{t("Нэвтрэх холбоос авах","Send sign-in link")}</button></form>
-  </section>;
+  if (!session) return <SignIn client={client} notice={notice} setNotice={setNotice} />;
+  if (needsCode === undefined) return <p role="status">{t("Бүртгэл ачаалж байна…","Loading account…")}</p>;
+  if (needsCode) return <TwoStepPrompt client={client} onSignOut={signOut} />;
+  if (recovery) return <NewPassword client={client} onDone={() => setRecovery(false)} />;
   return <Profile key={session.user.id} client={client} session={session} intake={intake} onExit={setNotice} />;
 }
 
@@ -124,6 +143,7 @@ function Profile({ client, session, intake, onExit }: {
         <button disabled={busy} className="text-cobalt-600 underline">{t("Нэр хадгалах","Save name")}</button>
       </form>
     </div>
+    <SecuritySettings client={client} session={session} />
     <SavedReviews client={client} userId={user.id} />
     <Library client={client} userId={user.id} />
     <nav className="flex flex-wrap gap-4" aria-label={t("Бүртгэл","Account")}>

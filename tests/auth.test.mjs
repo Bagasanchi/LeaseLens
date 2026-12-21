@@ -5,11 +5,15 @@ import http from "node:http";
 import { requireUser, rolesOf } from "../lib/auth.ts";
 import { claimContractReview, claimInMemory, resetInMemoryLimits } from "../lib/rate-limit.ts";
 
+// Token shaped like a Supabase access token, carrying the session's assurance level.
+const jwt = (sub, aal) => ["e30", Buffer.from(JSON.stringify({ sub, aal })).toString("base64url"), "sig"].join(".");
+const ADMIN_AAL2 = jwt("u2", "aal2"), ADMIN_AAL1 = jwt("u2", "aal1"), LAWYER_AAL2 = jwt("u3", "aal2"), LAWYER_AAL1 = jwt("u3", "aal1");
 // A stand-in for Supabase: /auth/v1/user and /rest/v1/rpc/claim_contract_review.
+const admin = { id: "u2", email: "b@example.com", app_metadata: { role: "admin" } };
+const lawyer = { id: "u3", email: "c@example.com", app_metadata: { roles: ["lawyer"] } };
 const users = {
   "tok-user": { id: "u1", email: "a@example.com", app_metadata: {} },
-  "tok-admin": { id: "u2", email: "b@example.com", app_metadata: { role: "admin" } },
-  "tok-lawyer": { id: "u3", email: "c@example.com", app_metadata: { roles: ["lawyer"] } },
+  [ADMIN_AAL2]: admin, [ADMIN_AAL1]: admin, [LAWYER_AAL2]: lawyer, [LAWYER_AAL1]: lawyer,
 };
 let rpc = "missing";
 const server = http.createServer((req, res) => {
@@ -47,11 +51,20 @@ test("signed-in user passes without a role", async () => {
 });
 test("roles come from app_metadata only", async () => {
   assert.equal((await requireUser(req("tok-user"), ["admin"])).response.status, 403);
-  assert.equal((await requireUser(req("tok-admin"), ["admin"])).ok, true);
-  assert.equal((await requireUser(req("tok-lawyer"), ["admin"])).response.status, 403);
-  assert.equal((await requireUser(req("tok-lawyer"), ["lawyer", "admin"])).ok, true);
+  assert.equal((await requireUser(req(ADMIN_AAL2), ["admin"])).ok, true);
+  assert.equal((await requireUser(req(LAWYER_AAL2), ["admin"])).response.status, 403);
+  assert.equal((await requireUser(req(LAWYER_AAL2), ["lawyer", "admin"])).ok, true);
   assert.deepEqual(rolesOf({ role: "admin", roles: ["lawyer", 3] }), ["admin", "lawyer"]);
   assert.deepEqual(rolesOf(null), []);
+});
+test("lawyer and admin access needs two-step verification in the session", async () => {
+  for (const token of [ADMIN_AAL1, LAWYER_AAL1]) {
+    const r = await requireUser(req(token), ["lawyer", "admin"]);
+    assert.equal(r.ok, false); assert.equal(r.response.status, 403);
+    assert.equal((await r.response.json()).code, "mfa_required");
+  }
+  // Ordinary signed-in actions (no role asked) do not need it.
+  assert.equal((await requireUser(req(ADMIN_AAL1))).ok, true);
 });
 test("missing configuration is 503", async () => {
   const saved = process.env.SUPABASE_URL; delete process.env.SUPABASE_URL;

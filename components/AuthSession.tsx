@@ -25,6 +25,6 @@ export function useAuthFetch() {
 /** A short message for 401/403 answers from protected routes, or null. */
 export function accessMessage(status: number): string | null {
   if (status === 401) return "Нэвтэрнэ үү (/me). / Please sign in at /me.";
-  if (status === 403) return "Энэ хуудас танд нээлттэй биш байна. / You don't have access to this page.";
+  if (status === 403) return "Энэ хуудас танд нээлттэй биш, эсвэл хоёр шаттай баталгаажуулалт шаардлагатай (/me). / You don't have access to this page, or two-step verification is required (/me).";
   return null;
 }

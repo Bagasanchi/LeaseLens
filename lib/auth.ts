@@ -16,6 +16,21 @@ export function bearerToken(req: Request): string | null {
   return /^Bearer (\S+)$/i.exec(req.headers.get("authorization") || "")?.[1] ?? null;
 }
 
+/**
+ * The session's assurance level from the token: "aal2" once the user has entered
+ * an authenticator-app code in this session, otherwise "aal1". Only read after
+ * Supabase has accepted the token (requireUser does that first).
+ */
+export function assuranceLevel(token: string): string {
+  try {
+    const payload = token.split(".")[1] ?? "";
+    const json = JSON.parse(Buffer.from(payload.replace(/-/g, "+").replace(/_/g, "/"), "base64").toString("utf8"));
+    return typeof json?.aal === "string" ? json.aal : "aal1";
+  } catch {
+    return "aal1";
+  }
+}
+
 export function rolesOf(appMetadata: unknown): string[] {
   const meta = (appMetadata && typeof appMetadata === "object" ? appMetadata : {}) as Record<string, unknown>;
   const list = Array.isArray(meta.roles) ? meta.roles : [];
@@ -53,6 +68,16 @@ export async function requireUser(req: Request, roles?: Role[]): Promise<AuthOk 
   const user: AuthedUser = { id: body.id, email: typeof body.email === "string" ? body.email : null, roles: rolesOf(body.app_metadata) };
   if (roles && !roles.some((r) => user.roles.includes(r))) {
     return { ok: false, response: json({ error: "Эрх хүрэлцэхгүй байна. / You don't have access to this." }, 403) };
+  }
+  // Lawyer and admin access needs two-step verification in this session.
+  if (roles && assuranceLevel(token) !== "aal2") {
+    return {
+      ok: false,
+      response: json({
+        error: "Хоёр шаттай баталгаажуулалт шаардлагатай. /me хуудсанд тохируулж, кодоо оруулна уу. / Two-step verification is required. Set it up or enter your code at /me.",
+        code: "mfa_required",
+      }, 403),
+    };
   }
   return { ok: true, user, token };
 }

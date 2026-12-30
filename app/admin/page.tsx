@@ -1,6 +1,7 @@
 "use client";
 import { useAuthFetch, accessMessage } from "@/components/AuthSession";
 
+import AdminMetricsPanel, { type MetricsReport } from "@/components/AdminMetricsPanel";
 import { useState, useEffect } from "react";
 import Link from "next/link";
 
@@ -35,6 +36,7 @@ type AdminMetrics = {
   pricing: { standard: number; urgent: number };
   // edited counts every AI finding the lawyer changed, rejected ones included.
   aiEditRate: { total: number; edited: number; rejected: number; rate: number };
+  report: Pick<MetricsReport, "byType" | "byRisk" | "daily" | "avgReviewHours"> & { approved: number };
 };
 
 const formatDate = (iso: string) =>
@@ -185,7 +187,7 @@ export default function AdminDashboardPage() {
       <div className="max-w-7xl mx-auto">
         {error && <div className="mb-6 p-3 bg-red-50 text-red-600 text-sm rounded-lg">{error}</div>}
 
-        <nav className="flex gap-1 mb-8 bg-white rounded-xl border border-gray-200 p-1" aria-label="Админ табууд">
+        <nav className="flex gap-1 overflow-x-auto mb-8 bg-white rounded-xl border border-gray-200 p-1" aria-label="Админ табууд">
           {[
             { id: "queue", label: "Дарааллын удирдлага" },
             { id: "lawyers", label: "Хуульчид" },
@@ -569,57 +571,12 @@ export default function AdminDashboardPage() {
         )}
 
         {activeTab === "metrics" && (
-          <div className="grid lg:grid-cols-2 gap-6">
-            <div className="bg-white rounded-xl border border-gray-200 p-6">
-              <h3 className="font-semibold text-lg text-gray-900 mb-4">SLA метрикүүд</h3>
-              {metrics && (
-                <div className="space-y-4">
-                  {[
-                    { label: "Дарааллын уур амьсгал (газар бүр)", value: "Нэмэх шаардлагатай", color: "gray" },
-                    { label: "Хуульч бүрт гэрээ тоо", value: `${lawyers.reduce((a, b) => a + b.activeChecks, 0)} / ${lawyers.length}`, color: "blue" },
-                    { label: "SLA эвдэлэлийн хувь", value: queue.length > 0 ? `${((metrics.queueLoad.overdue / queue.length) * 100).toFixed(1)}%` : "0%", color: "red" },
-                    { label: "Дундаж хяналтын хугацаа", value: "Нэмэх шаардлагатай", color: "gray" },
-                  ].map((metric) => (
-                    <div key={metric.label} className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                      <span className="text-sm text-gray-600">{metric.label}</span>
-                      <span className={`font-bold text-xl text-${metric.color}-600`}>{metric.value}</span>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="bg-white rounded-xl border border-gray-200 p-6">
-              <h3 className="font-semibold text-lg text-gray-900 mb-4">AI & Хуульчийн хамтарол</h3>
-              {metrics && (
-                <div className="space-y-4">
-                  <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                    <span className="text-sm text-gray-600">AI дүгнэлт бүрт засварлах хувь</span>
-                    <span className="font-bold text-xl text-cobalt-600">{metrics.aiEditRate.rate.toFixed(1)}%</span>
-                  </div>
-                  <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                    <span className="text-sm text-gray-600">Зөвшөөрөгдсөн дүгнэлт</span>
-                    <span className="font-bold text-xl text-green-600">{metrics.aiEditRate.total - metrics.aiEditRate.edited}</span>
-                  </div>
-                  <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                    <span className="text-sm text-gray-600">Зассан дүгнэлт</span>
-                    <span className="font-bold text-xl text-blue-600">{metrics.aiEditRate.edited - metrics.aiEditRate.rejected}</span>
-                  </div>
-                  <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
-                    <span className="text-sm text-gray-600">Хассан дүгнэлт</span>
-                    <span className="font-bold text-xl text-red-600">{metrics.aiEditRate.rejected}</span>
-                  </div>
-                  <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-cobalt-500 rounded-full transition-all"
-                      style={{ width: `${metrics.aiEditRate.rate}%` }}
-                    />
-                  </div>
-                  <p className="text-xs text-gray-500 text-center">AI дүгнэлтийг хуульч зассан буюу хассан хувь</p>
-                </div>
-              )}
-            </div>
-          </div>
+          <AdminMetricsPanel report={metrics && {
+            ...metrics.report,
+            byStatus: { queued: metrics.queueLoad.waiting, in_review: metrics.queueLoad.inProgress, approved: metrics.report.approved },
+            overdue: metrics.queueLoad.overdue,
+            ai: metrics.aiEditRate,
+          }} />
         )}
       </div>
     </main>

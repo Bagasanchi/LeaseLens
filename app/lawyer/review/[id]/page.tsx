@@ -24,6 +24,7 @@ type ReviewData = {
   summary: string;
   status: "queued" | "in_review" | "approved";
   claimedByMe: boolean;
+  clientName: string;
   maskedText: string;
   findings: Finding[];
   overallRisk: "high" | "mid" | "low";
@@ -223,6 +224,7 @@ export default function LawyerReviewPage() {
         )}
 
         <div className="mb-4 bg-white rounded-xl border border-gray-200 p-4 space-y-2 text-sm text-gray-800">
+          <p><span className="font-semibold">Иргэний нэр:</span> {data.clientName || "Нэр өгөөгүй"}</p>
           <p><span className="font-semibold">Иргэний асуулт:</span> {data.question || "—"}</p>
           <p><span className="font-semibold">AI-ийн товч дүгнэлт:</span> {data.summary}</p>
         </div>

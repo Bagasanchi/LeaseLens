@@ -28,6 +28,10 @@ export default function ReviewForm({url,publicKey}:{url?:string;publicKey?:strin
   const [files, setFiles] = useState<File[]>([]);
   const [pageOrder, setPageOrder] = useState<number[]>([]);
   const [question, setQuestion] = useState("");
+  // null until edited, so the account's display name fills the field.
+  const [typedName, setTypedName] = useState<string|null>(null);
+  const savedName = session?.user.user_metadata.display_name;
+  const clientName = typedName ?? (typeof savedName === "string" ? savedName : "");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
@@ -104,6 +108,10 @@ export default function ReviewForm({url,publicKey}:{url?:string;publicKey?:strin
   };
 
   const handleConsentSubmit = async () => {
+    if (!clientName.trim()) {
+      setError(t("Нэрээ бичнэ үү","Enter your name"));
+      return;
+    }
     if (!consent.ai || !consent.lawyer || !consent.transfer) {
       setError(t("Бүх зөвшөөрлийг чагтлана уу","Confirm all three items"));
       return;
@@ -113,7 +121,7 @@ export default function ReviewForm({url,publicKey}:{url?:string;publicKey?:strin
     try {
       const current = (await client?.auth.getSession())?.data.session;
       if (!current) throw new Error(t("Гэрээ шалгахын тулд эхлээд нэвтэрнэ үү.","Sign in to review a contract."));
-      const response = await fetch("/api/contract-review",{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${current.access_token}`},body:JSON.stringify({type,question,text:preview,consent:true,language:document.documentElement.lang})});
+      const response = await fetch("/api/contract-review",{method:"POST",headers:{"Content-Type":"application/json",Authorization:`Bearer ${current.access_token}`},body:JSON.stringify({type,question,clientName,text:preview,consent:true,language:document.documentElement.lang})});
       const data = await response.json();
       if(!response.ok) throw new Error(data.error);
       setSaved(data.saved === true);
@@ -333,12 +341,16 @@ export default function ReviewForm({url,publicKey}:{url?:string;publicKey?:strin
                 <p className="text-gray-600">{t("Доорх 3 нөхцөл бүрийг ойлгож, зөвшөөрнө үү","Read and confirm each item below")}</p>
               </div>
 
+              <label className="block">{t("Таны нэр","Your name")}
+                <input className="mt-1 block w-full rounded-lg border p-3" value={clientName} maxLength={80} autoComplete="name" required onChange={e=>setTypedName(e.target.value)} />
+                <span className="mt-1 block text-sm text-gray-600">{t("Хуульч таны гэрээг энэ нэрээр олно. AI руу илгээхгүй.","The lawyer uses this name to find your contract. It is not sent to the AI.")}</span>
+              </label>
               <label className="block">{t("AI-д илгээх текстийг шалгаж, үлдсэн хувийн мэдээллийг арилгана уу.","Review the text and remove any remaining personal information.")}
                 <textarea className="block w-full border p-3" rows={10} value={preview} onChange={e=>setPreview(e.target.value)} />
               </label>
               {[
                 {key:"ai",title:t("AI шинжилгээ","AI review"),desc:t("Текст болон асуултаа AI загвараар шинжлүүлэхийг зөвшөөрч байна.","I agree to have AI review this text and my question.")},
-                {key:"lawyer",title:t("Урьдчилсан тайлан ба хуульчийн хяналт","Preliminary report and lawyer review"),desc:t("Эхний тайланг хуульч хянаагүй гэдгийг ойлгож байна. Хувийн мэдээллийг нуусан гэрээний текст, асуулт болон тайланг хадгалж, Lease Lens-ийн тусгай зөвшөөрөлтэй хуульч хянахыг зөвшөөрч байна.","I understand the first report has not been reviewed by a lawyer. I agree that the contract text (with personal details hidden), my question and the report are stored and reviewed by a licensed Lease Lens lawyer.")},
+                {key:"lawyer",title:t("Урьдчилсан тайлан ба хуульчийн хяналт","Preliminary report and lawyer review"),desc:t("Эхний тайланг хуульч хянаагүй гэдгийг ойлгож байна. Миний нэр, хувийн мэдээллийг нуусан гэрээний текст, асуулт болон тайланг хадгалж, Lease Lens-ийн тусгай зөвшөөрөлтэй хуульч хянахыг зөвшөөрч байна.","I understand the first report has not been reviewed by a lawyer. I agree that my name, the contract text (with personal details hidden), my question and the report are stored and reviewed by a licensed Lease Lens lawyer.")},
                 {key:"transfer",title:t("Текст дамжуулах","Send text"),desc:t("Дээрх текст болон асуултыг AI үйлчилгээ рүү илгээхийг зөвшөөрч байна.","I agree to send this text and question to the AI provider.")},
               ].map(({ key, title, desc }) => (
                 <label

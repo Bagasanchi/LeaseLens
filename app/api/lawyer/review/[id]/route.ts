@@ -10,7 +10,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   const db = userDb(auth.token);
   const [report, findings] = await Promise.all([
     db.from("geree_tailan")
-      .select("id,contract_type,question,summary,contract_text,review_status,sla_due_at,lawyer_id,lawyer_note")
+      .select("id,contract_type,question,summary,contract_text,review_status,sla_due_at,lawyer_id,lawyer_note,client_name")
       .eq("id", id).not("review_status", "is", null).maybeSingle(),
     db.from("tailan_dugnelt").select(FINDING_COLUMNS).eq("report_id", id).order("position"),
   ]);
@@ -22,6 +22,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   return jsonResponse({
     id: r.id,
     type: r.contract_type,
+    clientName: r.client_name,
     question: r.question,
     summary: r.summary,
     maskedText: r.contract_text ?? "",

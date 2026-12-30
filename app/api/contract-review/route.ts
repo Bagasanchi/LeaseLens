@@ -11,9 +11,13 @@ export async function POST(req: Request) {
   // Only signed-in users can run reviews: each one is paid for with the server's Gemini key.
   const auth = await requireUser(req);
   if (!auth.ok) return auth.response;
-  const {text: rawText, type, question: rawQuestion, consent, language} = await req.json().catch(() => ({}));
+  const {text: rawText, type, question: rawQuestion, consent, language, clientName} = await req.json().catch(() => ({}));
   if (!consent || typeof rawText !== "string" || rawText.trim().length < 30 || rawText.length > 80000 || typeof rawQuestion !== "string" || rawQuestion.length > 500 || (type !== "rental" && type !== "labor"))
     return Response.json({error:"Check the text length and confirm consent."},{status:400});
+  // Shown to the lawyer only; never sent to the AI. Missing from pages opened before this field existed.
+  const client = typeof clientName === "string" ? clientName.replace(/\s+/g, " ").trim() : "";
+  if (client.length > 80)
+    return Response.json({error: language === "en" ? "The name can be up to 80 characters." : "Нэр 80 тэмдэгтээс урт байж болохгүй."},{status:400});
   // Mask again here: the citizen can edit the text box, and this text is stored for lawyer review.
   // Masking is idempotent, so already-masked text is unchanged.
   const text = maskPII(rawText).maskedText;
@@ -80,7 +84,7 @@ export async function POST(req: Request) {
     if (db) {
       const {error} = await db.rpc("record_ai_review", {
         owner: auth.user.id, review_id: id, kind: type, lang: language === "en" ? "en" : "mn",
-        asked: question, contract: text, report: clean,
+        asked: question, contract: text, report: clean, client,
       });
       saved = !error;
       if (error) console.error("record_ai_review failed", error.code, error.message);

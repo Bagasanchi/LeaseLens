@@ -3,17 +3,24 @@ import { useAuthFetch, accessMessage } from "@/components/AuthSession";
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
+import { matchesSearch } from "@/lib/queue-search";
 
 type QueuedCheck = {
   id: string;
   type: "rental" | "labor";
+  clientName: string;
+  question: string;
   slaDueAt: string;
   createdAt: string;
   claimedByMe: boolean;
 };
 
+const formatDate = (iso: string) =>
+  new Date(iso).toLocaleString("sv-SE", { timeZone: "Asia/Ulaanbaatar", dateStyle: "short", timeStyle: "short" });
+
 export default function LawyerQueuePage() {
   const [queue, setQueue] = useState<QueuedCheck[]>([]);
+  const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const authFetch = useAuthFetch();
@@ -70,6 +77,8 @@ export default function LawyerQueuePage() {
     return hour >= 9 && hour < 21; // Mon-Fri 9-21
   };
 
+  const shown = queue.filter((c) => matchesSearch(c, search));
+
   if (loading) {
     return (
       <main className="min-h-screen bg-gray-50 flex items-center justify-center px-4">
@@ -99,25 +108,28 @@ export default function LawyerQueuePage() {
         {error && <div className="mb-4 p-3 bg-red-50 text-red-600 text-sm rounded-lg">{error}</div>}
 
         <div className="grid md:grid-cols-3 gap-6 mb-6">
-          <div className="bg-white rounded-xl border border-gray-200 p-6 md:col-span-2">
+          <div className="bg-white rounded-xl border border-gray-200 p-6 md:col-span-2 min-w-0">
             <div className="flex items-center justify-between mb-4">
               <h2 className="font-semibold text-lg text-gray-900">Хянах гэрээнүүд</h2>
-              <span className="px-2 py-1 text-xs bg-cobalt-100 text-cobalt-700 rounded-full">{queue.length} гэрээ</span>
+              <span className="px-2 py-1 text-xs bg-cobalt-100 text-cobalt-700 rounded-full">{shown.length === queue.length ? queue.length : `${shown.length} / ${queue.length}`} гэрээ</span>
             </div>
-            {queue.length === 0 ? (
+            <label className="block mb-4 text-sm text-gray-700">Гэрээ хайх
+              <input value={search} onChange={(e) => setSearch(e.target.value)} type="search" placeholder="Иргэний нэр, асуулт, төрөл эсвэл ID" className="mt-1 w-full block px-3 py-2 border border-gray-300 rounded-lg" />
+            </label>
+            {shown.length === 0 ? (
               <div className="text-center py-12 text-gray-500">
                 <svg className="w-12 h-12 mx-auto mb-3 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                 </svg>
-                <p>Хүлээж буй гэрээ алга</p>
+                <p>{queue.length === 0 ? "Хүлээж буй гэрээ алга" : "Хайлтад тохирох гэрээ алга"}</p>
               </div>
             ) : (
               <div className="space-y-3 max-h-[600px] overflow-auto">
-                {queue.map((check) => {
+                {shown.map((check) => {
                   const timeRemain = getTimeRemaining(check.slaDueAt);
                   return (
                     <div key={check.id} className={`p-4 rounded-xl border transition-all ${timeRemain.expired ? "border-red-300 bg-red-50" : "border-gray-200 hover:border-cobalt-300"}`}>
-                      <div className="flex items-center justify-between">
+                      <div className="flex items-center justify-between gap-3">
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 mb-1">
                             {check.claimedByMe && (
@@ -127,7 +139,9 @@ export default function LawyerQueuePage() {
                               {check.type === "rental" ? "Түрээс" : "Хөдөлмөр"}
                             </span>
                           </div>
-                          <p className="font-mono text-sm text-gray-500">ID: {check.id.slice(0, 8)}</p>
+                          <p className={`break-words ${check.clientName ? "font-semibold text-gray-900" : "text-gray-500"}`}>{check.clientName || "Нэр өгөөгүй"}</p>
+                          {check.question && <p className="text-sm text-gray-600 truncate">{check.question}</p>}
+                          <p className="text-sm text-gray-500">Ирсэн: {formatDate(check.createdAt)} · <span className="font-mono">ID: {check.id.slice(0, 8)}</span></p>
                         </div>
                         <div className="flex flex-col items-end gap-2">
                           <span className={`text-sm font-medium ${timeRemain.expired ? "text-red-600" : "text-gray-900"}`}>

@@ -25,14 +25,22 @@ type Lawyer = {
   approvedChecks: number;
 };
 
+type LawItem = { id: string; code: string; title: string; body: string; category: "rental" | "labor" | "general" };
+
 type AdminMetrics = {
   queueLoad: { waiting: number; inProgress: number; overdue: number };
   slaBreaches: { total: number; last24h: number; byLawyer: Record<string, number> };
   verification: { pending: number; verified: number; rejected: number };
-  library: { laws: number; articles: number; lastUpdated: string };
+  library: { laws: number; articles: number; lastUpdated: string; items: LawItem[] };
   pricing: { standard: number; urgent: number };
-  aiEditRate: { total: number; edited: number; rate: number };
+  // edited counts every AI finding the lawyer changed, rejected ones included.
+  aiEditRate: { total: number; edited: number; rejected: number; rate: number };
 };
+
+const formatDate = (iso: string) =>
+  new Date(iso).toLocaleString("sv-SE", { timeZone: "Asia/Ulaanbaatar", dateStyle: "short", timeStyle: "short" });
+
+const LAW_CATEGORY = { rental: "Түрээс", labor: "Хөдөлмөр", general: "Ерөнхий" };
 
 export default function AdminDashboardPage() {
   const [activeTab, setActiveTab] = useState<"queue" | "lawyers" | "laws" | "pricing" | "metrics">("queue");
@@ -42,6 +50,10 @@ export default function AdminDashboardPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [newLawyer, setNewLawyer] = useState({ email: "", name: "", licenseNumber: "" });
+  const [typeFilter, setTypeFilter] = useState<"all" | "rental" | "labor">("all");
+  const [statusFilter, setStatusFilter] = useState<"all" | "queued" | "in_review">("all");
+  const [lawyerSearch, setLawyerSearch] = useState("");
+  const [lawSearch, setLawSearch] = useState("");
   const authFetch = useAuthFetch();
   const failure = async (res: Response, fallback: string) =>
     new Error((await res.json().catch(() => null))?.error || fallback);
@@ -114,6 +126,7 @@ export default function AdminDashboardPage() {
   };
 
   const verifyLawyer = async (id: string, action: "verify" | "reject" | "suspend") => {
+    if (action === "suspend" && !window.confirm("Энэ хуульчийг түдгэлзүүлэхдээ итгэлтэй байна уу? Хянаж байгаа гэрээнүүд нь дараалалд буцна.")) return;
     try {
       const res = await authFetch(`/api/admin/lawyers/${id}/${action}`, { method: "POST" });
       if (!res.ok) throw await failure(res, action === "verify" ? "Баталгаажуулахад алдаа гарлаа" : "Буцаахад алдаа гарлаа");
@@ -136,6 +149,13 @@ export default function AdminDashboardPage() {
       setError(err instanceof Error ? err.message : "Алдаа гарлаа");
     }
   };
+
+  const matches = (search: string, ...fields: (string | null)[]) =>
+    fields.some((f) => f?.toLowerCase().includes(search.trim().toLowerCase()));
+  const shownQueue = queue.filter((c) =>
+    (typeFilter === "all" || c.type === typeFilter) && (statusFilter === "all" || c.status === statusFilter));
+  const shownLawyers = lawyers.filter((l) => matches(lawyerSearch, l.name, l.email, l.licenseNumber));
+  const shownLaws = (metrics?.library.items ?? []).filter((l) => matches(lawSearch, l.code, l.title, l.body));
 
   if (loading) {
     return (
@@ -194,18 +214,34 @@ export default function AdminDashboardPage() {
               <div className="bg-white rounded-xl border border-gray-200 p-6">
                 <div className="flex items-center justify-between mb-4">
                   <h2 className="font-semibold text-lg text-gray-900">Дарааллын төлөв</h2>
-                  <span className="px-2 py-1 text-xs bg-cobalt-100 text-cobalt-700 rounded-full">{queue.length} гэрээ</span>
+                  <span className="px-2 py-1 text-xs bg-cobalt-100 text-cobalt-700 rounded-full">{shownQueue.length === queue.length ? queue.length : `${shownQueue.length} / ${queue.length}`} гэрээ</span>
                 </div>
-                {queue.length === 0 ? (
+                <div className="flex flex-wrap gap-3 mb-4">
+                  <label className="text-sm text-gray-700">Гэрээний төрөл
+                    <select value={typeFilter} onChange={(e) => setTypeFilter(e.target.value as typeof typeFilter)} className="mt-1 block px-3 py-2 border border-gray-300 rounded-lg bg-white">
+                      <option value="all">Бүгд</option>
+                      <option value="rental">Түрээс</option>
+                      <option value="labor">Хөдөлмөр</option>
+                    </select>
+                  </label>
+                  <label className="text-sm text-gray-700">Төлөв
+                    <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)} className="mt-1 block px-3 py-2 border border-gray-300 rounded-lg bg-white">
+                      <option value="all">Бүгд</option>
+                      <option value="queued">Хүлээж байна</option>
+                      <option value="in_review">Хянаж байна</option>
+                    </select>
+                  </label>
+                </div>
+                {shownQueue.length === 0 ? (
                   <div className="text-center py-12 text-gray-500">
                     <svg className="w-12 h-12 mx-auto mb-3 text-gray-300" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                     </svg>
-                    <p>Дарааллын гэрээ алга</p>
+                    <p>{queue.length === 0 ? "Дарааллын гэрээ алга" : "Шүүлтэд тохирох гэрээ алга"}</p>
                   </div>
                 ) : (
                   <div className="space-y-3 max-h-[700px] overflow-auto">
-                    {queue.map((check) => {
+                    {shownQueue.map((check) => {
                       const timeRemain = getTimeRemaining(check.slaDueAt);
                       return (
                         <div
@@ -225,6 +261,7 @@ export default function AdminDashboardPage() {
                                 )}
                               </div>
                               <p className="font-mono text-sm text-gray-500">ID: {check.id.slice(0, 8)}</p>
+                              <p className="text-sm text-gray-500">Ирсэн: {formatDate(check.createdAt)}</p>
                             </div>
                             <div className="flex flex-col items-end gap-2">
                               <span className={`text-sm font-medium ${timeRemain.expired ? "text-red-600" : "text-gray-900"}`}>
@@ -309,7 +346,7 @@ export default function AdminDashboardPage() {
                       <span className="font-bold text-xl text-gray-900">{metrics.aiEditRate.total}</span>
                     </div>
                     <div className="flex items-center justify-between p-3 bg-blue-50 rounded-lg border border-blue-200">
-                      <span className="text-sm text-blue-700">Хуульч зассан</span>
+                      <span className="text-sm text-blue-700">Зассан буюу хассан</span>
                       <span className="font-bold text-xl text-blue-800">{metrics.aiEditRate.edited}</span>
                     </div>
                     <div className="flex items-center justify-between p-3 bg-cobalt-50 rounded-lg border border-cobalt-200">
@@ -354,8 +391,13 @@ export default function AdminDashboardPage() {
               <button onClick={addLawyer} className="px-4 py-2 bg-cobalt-500 text-white rounded-lg font-medium touch-target hover:bg-blue-600">Хуульч нэмэх</button>
               <p className="sm:col-span-4 text-xs text-gray-500">Хуульч эхлээд /me хуудсаар нэг удаа нэвтэрсэн байх ёстой. Нэмсний дараа баталгаажуулж, хуульч дахин нэвтэрнэ.</p>
             </div>
+            <div className="p-6 border-b border-gray-200">
+              <label className="text-sm text-gray-700">Хуульч хайх
+                <input value={lawyerSearch} onChange={(e) => setLawyerSearch(e.target.value)} type="search" placeholder="Нэр, имэйл, үнэмлэхийн дугаар" className="mt-1 w-full max-w-md block px-3 py-2 border border-gray-300 rounded-lg" />
+              </label>
+            </div>
             <div className="divide-y divide-gray-200">
-              {lawyers.map((lawyer) => (
+              {shownLawyers.map((lawyer) => (
                 <div key={lawyer.id} className="p-6 flex items-center justify-between">
                   <div className="flex-1">
                     <div className="flex items-center gap-3 mb-1">
@@ -405,9 +447,9 @@ export default function AdminDashboardPage() {
                   </div>
                 </div>
               ))}
-              {lawyers.length === 0 && (
+              {shownLawyers.length === 0 && (
                 <div className="text-center py-12 text-gray-500">
-                  <p>Хуульч бүртгэлгүй байна</p>
+                  <p>{lawyers.length === 0 ? "Хуульч бүртгэлгүй байна" : "Хайлтад тохирох хуульч алга"}</p>
                 </div>
               )}
             </div>
@@ -418,8 +460,8 @@ export default function AdminDashboardPage() {
           <div className="bg-white rounded-xl border border-gray-200 p-6">
             <div className="flex items-center justify-between mb-6">
               <h2 className="font-semibold text-lg text-gray-900">Хууль сангийн удирдлага</h2>
-              <button className="px-4 py-2 bg-cobalt-500 text-white rounded-lg font-medium touch-target hover:bg-blue-600">
-                + Хууль/иш нэмэх
+              <button disabled className="px-4 py-2 bg-gray-100 text-gray-500 rounded-lg font-medium touch-target cursor-not-allowed">
+                + Хууль/иш нэмэх (удахгүй)
               </button>
             </div>
             {metrics && (
@@ -434,19 +476,48 @@ export default function AdminDashboardPage() {
                 </div>
                 <div className="p-4 bg-gray-50 rounded-lg border border-gray-200">
                   <p className="text-sm text-gray-700 mb-1">Сүүлийн шинэчлэлт</p>
-                  <p className="font-bold text-xl text-gray-800">{metrics.library.lastUpdated}</p>
+                  <p className="font-bold text-xl text-gray-800">{formatDate(metrics.library.lastUpdated).slice(0, 10)}</p>
                 </div>
               </div>
             )}
-            <div className="bg-gray-50 rounded-lg p-6 text-center text-gray-600">
-              <p>Хууль сангийн дэлгэрэнгүй удирдлага (CRUD) нь API-рүү дараагийн хувилбараар нэмэгдэнэ.</p>
-            </div>
+            <p className="mb-4 p-3 bg-yellow-50 text-yellow-900 text-sm rounded-lg">Жишээ өгөгдөл. Хуулийн албан ёсны эх биш.</p>
+            <label className="block mb-4 text-sm text-gray-700">Заалт хайх
+              <input value={lawSearch} onChange={(e) => setLawSearch(e.target.value)} type="search" placeholder="Дугаар, гарчиг, агуулга" className="mt-1 w-full max-w-md block px-3 py-2 border border-gray-300 rounded-lg" />
+            </label>
+            <ul className="divide-y divide-gray-200 border border-gray-200 rounded-lg">
+              {shownLaws.map((law) => (
+                <li key={law.id} className="p-4">
+                  <div className="flex flex-wrap items-center gap-2 mb-1">
+                    <span className="font-semibold text-gray-900">{law.code}</span>
+                    <span className="text-gray-900">{law.title}</span>
+                    <span className="px-2 py-0.5 text-xs font-medium rounded bg-gray-100 text-gray-700">{LAW_CATEGORY[law.category]}</span>
+                  </div>
+                  <p className="text-sm text-gray-600">{law.body}</p>
+                </li>
+              ))}
+              {shownLaws.length === 0 && <li className="p-6 text-center text-gray-500">Тохирох заалт алга</li>}
+            </ul>
           </div>
         )}
 
         {activeTab === "pricing" && (
           <div className="bg-white rounded-xl border border-gray-200 p-6 max-w-2xl">
             <h2 className="font-semibold text-lg text-gray-900 mb-6">Үнэлгээний тохиргоо</h2>
+            <p className="mb-6 p-3 bg-yellow-50 text-yellow-900 text-sm rounded-lg">Жишээ үнэ. Төлбөрийн систем холбогдоогүй тул өөрчлөлт хадгалагдахгүй.</p>
+            {metrics && (
+              <div className="grid sm:grid-cols-2 gap-4 mb-6">
+                {[
+                  { name: "Стандарт", hours: 4, price: metrics.pricing.standard },
+                  { name: "Яаралтай", hours: 1, price: metrics.pricing.urgent },
+                ].map((plan) => (
+                  <div key={plan.name} className="p-4 bg-gray-50 rounded-lg border border-gray-200">
+                    <p className="text-sm text-gray-700 mb-1">{plan.name}</p>
+                    <p className="font-bold text-2xl text-gray-900">{plan.price.toLocaleString("en-US")}₮</p>
+                    <p className="text-sm text-gray-600">{plan.hours} цагийн дотор</p>
+                  </div>
+                ))}
+              </div>
+            )}
             {metrics && (
               <form
                 onSubmit={(e) => {
@@ -532,11 +603,11 @@ export default function AdminDashboardPage() {
                   </div>
                   <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
                     <span className="text-sm text-gray-600">Зассан дүгнэлт</span>
-                    <span className="font-bold text-xl text-blue-600">{metrics.aiEditRate.edited}</span>
+                    <span className="font-bold text-xl text-blue-600">{metrics.aiEditRate.edited - metrics.aiEditRate.rejected}</span>
                   </div>
                   <div className="flex items-center justify-between p-3 bg-gray-50 rounded-lg">
                     <span className="text-sm text-gray-600">Хассан дүгнэлт</span>
-                    <span className="font-bold text-xl text-red-600">Нэмэх шаардлагатай</span>
+                    <span className="font-bold text-xl text-red-600">{metrics.aiEditRate.rejected}</span>
                   </div>
                   <div className="h-2 bg-gray-200 rounded-full overflow-hidden">
                     <div
@@ -544,7 +615,7 @@ export default function AdminDashboardPage() {
                       style={{ width: `${metrics.aiEditRate.rate}%` }}
                     />
                   </div>
-                  <p className="text-xs text-gray-500 text-center">AI тойм хэвээрээ зөвшөөрөгдөх хувь</p>
+                  <p className="text-xs text-gray-500 text-center">AI дүгнэлтийг хуульч зассан буюу хассан хувь</p>
                 </div>
               )}
             </div>

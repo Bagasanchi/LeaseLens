@@ -16,7 +16,7 @@ export async function GET(req: Request) {
     .select("position,geree_tailan!inner(review_status)", { count: "exact", head: true })
     .eq("source", "ai").eq("geree_tailan.review_status", "approved");
 
-  const [waiting, inProgress, overdue, lawyers, aiTotal, aiChanged] = await Promise.all([
+  const [waiting, inProgress, overdue, lawyers, aiTotal, aiChanged, aiRejected] = await Promise.all([
     reports().eq("review_status", "queued"),
     reports().eq("review_status", "in_review"),
     db.from("geree_tailan").select("sla_due_at,review_status,huulchid(full_name)")
@@ -25,8 +25,9 @@ export async function GET(req: Request) {
     aiInApproved(),
     // Edited or rejected by the lawyer: the AI got it wrong or incomplete.
     aiInApproved().in("review_state", ["edited", "rejected"]),
+    aiInApproved().eq("review_state", "rejected"),
   ]);
-  for (const r of [waiting, inProgress, overdue, lawyers, aiTotal, aiChanged]) {
+  for (const r of [waiting, inProgress, overdue, lawyers, aiTotal, aiChanged, aiRejected]) {
     if (r.error) return dbErrorResponse(r.error);
   }
 
@@ -56,8 +57,9 @@ export async function GET(req: Request) {
       laws: new Set(store.laws.map((l) => l.code)).size,
       articles: store.laws.length,
       lastUpdated: store.laws.reduce((latest, l) => (l.updatedAt > latest ? l.updatedAt : latest), new Date(0).toISOString()),
+      items: store.laws.map(({ id, code, title, body, category }) => ({ id, code, title, body, category })),
     },
     pricing: store.pricing,
-    aiEditRate: { total, edited: changed, rate: total > 0 ? (changed / total) * 100 : 0 },
+    aiEditRate: { total, edited: changed, rejected: aiRejected.count ?? 0, rate: total > 0 ? (changed / total) * 100 : 0 },
   });
 }

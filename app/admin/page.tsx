@@ -69,7 +69,8 @@ export default function AdminDashboardPage() {
           authFetch("/api/admin/metrics"),
         ]);
         const denied = [queueRes, lawyersRes, metricsRes].map((r) => accessMessage(r.status)).find(Boolean);
-        if (denied) setError(denied);
+        const failed = [queueRes, lawyersRes, metricsRes].some((r) => !r.ok);
+        setError(denied || (failed ? "Зарим мэдээллийг ачаалж чадсангүй. Хуудсаа дахин ачаална уу." : ""));
         if (queueRes.ok) setQueue(await queueRes.json());
         if (lawyersRes.ok) setLawyers(await lawyersRes.json());
         if (metricsRes.ok) setMetrics(await metricsRes.json());

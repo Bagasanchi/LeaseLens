@@ -69,7 +69,7 @@ export default function AdminMetricsPanel({ report }: { report: MetricsReport | 
     <div className="space-y-6">
       {!report && (
         <p className="p-3 bg-yellow-50 text-yellow-900 text-sm rounded-lg">
-          <strong>Жишээ өгөгдөл.</strong> Бодит тоог харахын тулд админаар нэвтэрч, хоёр шаттай баталгаажуулалтын кодоо оруулна уу (/me).
+          <strong>Жишээ өгөгдөл.</strong> Бодит тоо ачаалагдаагүй байна. Нэвтрээгүй бол /me хуудсаар админаар нэвтэрч, хоёр шаттай баталгаажуулалтын кодоо оруулна уу.
         </p>
       )}
       <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-4">

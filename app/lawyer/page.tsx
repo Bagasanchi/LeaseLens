@@ -1,5 +1,5 @@
 "use client";
-import { useAuthFetch, accessMessage } from "@/components/AuthSession";
+import { useAuthFetch, useBasePath, accessMessage } from "@/components/AuthSession";
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
@@ -24,6 +24,7 @@ export default function LawyerQueuePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const authFetch = useAuthFetch();
+  const base = useBasePath();
   const [activeCount, setActiveCount] = useState(0);
 
   useEffect(() => {
@@ -52,7 +53,7 @@ export default function LawyerQueuePage() {
         const body = await res.json().catch(() => null);
         throw new Error(res.status === 409 ? "Өөр хуульч энэ гэрээг авсан байна" : body?.error || "Гэрээ авахад алдаа гарлаа");
       }
-      window.location.href = `/lawyer/review/${id}`;
+      window.location.href = `${base}/lawyer/review/${id}`;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Алдаа гарлаа");
     }
@@ -93,7 +94,7 @@ export default function LawyerQueuePage() {
   return (
     <main className="min-h-screen bg-gray-50 py-8 px-4">
       <header className="max-w-7xl mx-auto mb-6 flex items-center justify-between">
-        <Link href="/" className="flex items-center gap-3">
+        <Link href={base || "/"} className="flex items-center gap-3">
           <div className="w-8 h-10 bg-cobalt-500 clip-polygon" />
           <span className="text-2xl font-bold tracking-tight text-gray-900">Lease Lens</span>
         </Link>
@@ -149,7 +150,7 @@ export default function LawyerQueuePage() {
                           </span>
                           {check.claimedByMe ? (
                             <Link
-                              href={`/lawyer/review/${check.id}`}
+                              href={`${base}/lawyer/review/${check.id}`}
                               className="px-4 py-2 bg-green-600 text-white rounded-lg font-medium text-sm touch-target hover:bg-green-700"
                             >
                               Үргэлжлүүлэх

@@ -1,5 +1,5 @@
 "use client";
-import { useAuthFetch, accessMessage } from "@/components/AuthSession";
+import { useAuthFetch, useBasePath, accessMessage } from "@/components/AuthSession";
 
 import { useParams } from "next/navigation";
 import { useState, useEffect } from "react";
@@ -49,6 +49,7 @@ export default function LawyerReviewPage() {
   });
   const [generalNote, setGeneralNote] = useState("");
   const authFetch = useAuthFetch();
+  const base = useBasePath();
 
   useEffect(() => {
     const fetchReview = async () => {
@@ -130,7 +131,7 @@ export default function LawyerReviewPage() {
         body: JSON.stringify({ generalNote, overallRisk: data.overallRisk }),
       });
       if (!res.ok) throw new Error((await res.json().catch(() => null))?.error || "Баталж илгээхэд алдаа гарлаа");
-      window.location.href = "/lawyer";
+      window.location.href = `${base}/lawyer`;
     } catch (err) {
       setError(err instanceof Error ? err.message : "Алдаа гарлаа");
     } finally {
@@ -197,7 +198,7 @@ export default function LawyerReviewPage() {
   return (
     <main className="min-h-screen bg-gray-50 py-4 px-4">
       <header className="max-w-7xl mx-auto mb-4 flex items-center justify-between">
-        <Link href="/lawyer" className="flex items-center gap-3">
+        <Link href={`${base}/lawyer`} className="flex items-center gap-3">
           <div className="w-8 h-10 bg-cobalt-500 clip-polygon" />
           <span className="text-2xl font-bold tracking-tight text-gray-900">Lease Lens</span>
         </Link>

@@ -1,5 +1,5 @@
 "use client";
-import { useAuthFetch, accessMessage } from "@/components/AuthSession";
+import { useAuthFetch, useBasePath, accessMessage } from "@/components/AuthSession";
 
 import AdminMetricsPanel, { type MetricsReport } from "@/components/AdminMetricsPanel";
 import { useState, useEffect } from "react";
@@ -57,6 +57,7 @@ export default function AdminDashboardPage() {
   const [lawyerSearch, setLawyerSearch] = useState("");
   const [lawSearch, setLawSearch] = useState("");
   const authFetch = useAuthFetch();
+  const base = useBasePath();
   const failure = async (res: Response, fallback: string) =>
     new Error((await res.json().catch(() => null))?.error || fallback);
 
@@ -174,7 +175,7 @@ export default function AdminDashboardPage() {
   return (
     <main className="min-h-screen bg-gray-50 py-8 px-4">
       <header className="max-w-7xl mx-auto mb-8 flex items-center justify-between">
-        <Link href="/lawyer" className="flex items-center gap-3">
+        <Link href={`${base}/lawyer`} className="flex items-center gap-3">
           <div className="w-8 h-10 bg-cobalt-500 clip-polygon" />
           <span className="text-2xl font-bold tracking-tight text-gray-900">Админ дэлгэц</span>
         </Link>
